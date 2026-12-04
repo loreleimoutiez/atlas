@@ -1137,8 +1137,8 @@ function clusterDetails(cluster,project) {
   const positions = new Map();
   const slots = [{x:root.x,y:root.y}];
   const occupied = [root];
-  const pitchX = 134;
-  const pitchY = 76;
+  const pitchX = 122;
+  const pitchY = 66;
   // A shared grid keeps branches from covering each other. Manual positions take priority.
   for (const detail of details) {
     const key = detailKey(detail);
@@ -1151,17 +1151,18 @@ function clusterDetails(cluster,project) {
   for (let ring = 1; slots.length < details.length*3+12; ring++) {
     for (let x = -ring; x <= ring; x++) {
       for (let y = -ring; y <= ring; y++) {
-        if (Math.max(Math.abs(x),Math.abs(y)) === ring) slots.push({x:root.x+x*pitchX,y:root.y+y*pitchY});
+        if (Math.max(Math.abs(x),Math.abs(y)) === ring) slots.push({x:root.x+x*pitchX,y:root.y+y*pitchY,ring});
       }
     }
   }
-  const available = slots.filter(slot => !occupied.some(used => Math.abs(used.x-slot.x) < 124 && Math.abs(used.y-slot.y) < 64));
-  function place(detail,target) {
+  const available = slots.filter(slot => !occupied.some(used => Math.abs(used.x-slot.x) < 116 && Math.abs(used.y-slot.y) < 60));
+  function place(detail,target,fillInner = false) {
     const key = detailKey(detail);
     if (positions.has(key)) return positions.get(key);
     let point;
     let distance = Infinity;
     for (const slot of available) {
+      if (fillInner && slot.ring !== available[0].ring) break;
       const score = ((slot.x-target.x)/pitchX)**2+((slot.y-target.y)/pitchY)**2;
       if (score >= distance) continue;
       distance = score;
@@ -1173,12 +1174,15 @@ function clusterDetails(cluster,project) {
     if (index >= 0) available.splice(index,1);
     return point;
   }
-  const primary = parents.filter(detail => detailDepth(detail) === 'structure');
+  const primary = [
+    ...parents.filter(detail => detail.kind === 'Technology'),
+    ...parents.filter(detail => detail.kind === 'Component')
+  ];
   const references = parents.filter(detail => detailDepth(detail) === 'details');
-  const radius = Math.max(130,primary.length*23);
+  const radius = 98;
   primary.forEach((detail,index) => {
     const angle = -Math.PI/2 + Math.PI*2*index/primary.length;
-    place(detail,{x:root.x+radius*Math.cos(angle),y:root.y+radius*Math.sin(angle)});
+    place(detail,{x:root.x+radius*Math.cos(angle),y:root.y+radius*Math.sin(angle)},true);
   });
   const conceptParents = new Map();
   for (const detail of details.filter(item => item.kind === 'Concept')) {
@@ -1198,7 +1202,7 @@ function clusterDetails(cluster,project) {
     place(detail,{x:root.x+outer*Math.cos(angle),y:root.y+outer*Math.sin(angle)});
   });
   const halo = element('div',undefined,'project-halo');
-  halo.style.setProperty('--halo-size',2*(Math.min(190,radius)+22)+'px');
+  halo.style.setProperty('--halo-size',2*(radius+22)+'px');
   halo.setAttribute('aria-hidden','true');
   cluster.append(halo);
   const links = svgNode('svg',{class:'detail-links','aria-hidden':'true'});
