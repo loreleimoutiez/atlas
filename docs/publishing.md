@@ -6,7 +6,13 @@
 python3 build-preview.py
 ```
 
-Open `preview-dist/index.html` in a browser. **Try Atlas** opens the static app and **Download Atlas.html** saves a copy that runs without a server. The build includes the interface, sample screenshot, icon, font, and font license. It does not include the local Codex server.
+Open `preview-dist/index.html` in a browser to preview the landing page and launch the app. To verify the download button locally, serve the preview over HTTP.
+
+```bash
+python3 -m http.server 18766 --bind 127.0.0.1 --directory preview-dist
+```
+
+Open [the local preview](http://127.0.0.1:18766/). **Download Atlas.html** saves a copy that runs without a server. The static build includes the sample screenshot, icon, font, and font license. It does not include the local Codex server.
 
 ## Deploy to GitHub Pages
 
