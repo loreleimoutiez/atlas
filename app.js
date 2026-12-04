@@ -112,17 +112,24 @@ $('clear-workspace').onclick = () => {
   openWorkspace(workspaceState.active);
 };
 
+const zoomThreshold = {structure:.8,concepts:1.55,details:2.15};
+const zoomLabels = {overview:'Projects',structure:'Technologies and components',concepts:'Concepts',details:'Sources and dependencies'};
+
+function detailDepth(detail) {
+  if (detail.kind === 'Technology' || detail.kind === 'Component') return 'structure';
+  if (detail.kind === 'Concept') return 'concepts';
+  return 'details';
+}
+
 function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
-  const depth = view.scale >= 1.45 ? 'details' : view.scale >= .65 ? 'structure' : 'overview';
+  const depth = Object.keys(zoomThreshold).findLast(level => view.scale >= zoomThreshold[level]) ?? 'overview';
   const changed = world.dataset.depth !== depth;
   world.dataset.depth = depth;
   if (changed) drawEdges();
   $('zoom').value = Math.round(view.scale * 100) + ' %';
+  $('zoom-level').textContent = zoomLabels[depth];
   world.classList.toggle('positions-locked',Boolean(currentSpace().locked));
-  clearTimeout(viewSaveTimer);
-  viewSaveTimer = setTimeout(save,180);
-  $('zoom-level').textContent = {overview:'Overview',structure:'Structure',details:'Details and sources'}[depth];
   clearTimeout(viewSaveTimer);
   viewSaveTimer = setTimeout(() => { viewSaveTimer = undefined; save(); },220);
 }
@@ -195,7 +202,7 @@ function drawEdges() {
   $('journey-nodes').replaceChildren();
   const neighbors = focus ? neighborhood() : null;
   const routeEdge = route[routeIndex];
-  const detailed = world.dataset.depth === 'details';
+  const detailed = ['concepts','details'].includes(world.dataset.depth);
   const compact = world.dataset.depth === 'overview';
   const titles = new Map([...$('nodes').querySelectorAll('.node')].map(node => [node.dataset.id,node.querySelector('.project-title')]));
   const bound = (project,angle) => {
@@ -256,7 +263,7 @@ function transferNodes() {
   return step.slice(0,2).map((label,index) => {
     const projectsByName = projects.filter(project => [project.name,...project.ids].some(id => normalizeQuery(id) === normalizeQuery(label)));
     const cluster = projectsByName.length === 1 ? positionById.get(projectsByName[0].id) : null;
-    const projectCard = cluster?.querySelector(world.dataset.depth === 'details' ? '.project-title' : '.project-orb');
+    const projectCard = cluster?.querySelector(['concepts','details'].includes(world.dataset.depth) ? '.project-title' : '.project-orb');
     const ownerCluster = owner && positionById.get(owner.id);
     const component = ownerCluster && [...ownerCluster.querySelectorAll('.detail-node')].find(card =>
       (guidedJourney.lesson ? card.dataset.label : card.dataset.component) === label);
@@ -331,9 +338,11 @@ function openDetail(project,detail,center = false) {
   const cluster = [...$('nodes').children].find(item => item.querySelector('.node').dataset.id === project.id);
   const card = [...cluster.querySelectorAll('.detail-node')].find(item => item.getAttribute('aria-current') === 'true');
   if (!card) return;
-  view.scale = Math.max(view.scale,1.55);
-  view.x = canvas.clientWidth/2 - (project.x+card.offsetLeft)*view.scale;
-  view.y = canvas.clientHeight/2 - (project.y+card.offsetTop)*view.scale;
+  view.scale = Math.max(view.scale,zoomThreshold[detailDepth(detail)]);
+  const x = Number.parseFloat(card.style.left);
+  const y = Number.parseFloat(card.style.top);
+  view.x = canvas.clientWidth/2 - (project.x+x)*view.scale;
+  view.y = canvas.clientHeight/2 - (project.y+y)*view.scale;
   applyView();
 }
 
@@ -379,7 +388,7 @@ function select(id) {
 
 function reveal(project, detail = false) {
   select(project.id);
-  if (detail) view.scale = Math.max(view.scale,1.55);
+  if (detail) view.scale = Math.max(view.scale,zoomThreshold.structure);
   view.x = canvas.clientWidth/2 - (project.x + width/2)*view.scale;
   view.y = canvas.clientHeight/2 - (project.y + height/2)*view.scale;
   applyView();
@@ -491,9 +500,11 @@ function clusterDetails(cluster,project) {
     if (index >= 0) available.splice(index,1);
     return point;
   }
-  const radius = Math.max(130,parents.length*23);
-  parents.forEach((detail,index) => {
-    const angle = -Math.PI/2 + Math.PI*2*index/parents.length;
+  const primary = parents.filter(detail => detailDepth(detail) === 'structure');
+  const references = parents.filter(detail => detailDepth(detail) === 'details');
+  const radius = Math.max(130,primary.length*23);
+  primary.forEach((detail,index) => {
+    const angle = -Math.PI/2 + Math.PI*2*index/primary.length;
     place(detail,{x:root.x+radius*Math.cos(angle),y:root.y+radius*Math.sin(angle)});
   });
   const conceptParents = new Map();
@@ -508,6 +519,11 @@ function clusterDetails(cluster,project) {
     }
     place(detail,target);
   }
+  const outer = radius+110;
+  references.forEach((detail,index) => {
+    const angle = Math.PI*2*index/references.length;
+    place(detail,{x:root.x+outer*Math.cos(angle),y:root.y+outer*Math.sin(angle)});
+  });
   const halo = element('div',undefined,'project-halo');
   halo.style.setProperty('--halo-size',2*(Math.min(190,radius)+22)+'px');
   halo.setAttribute('aria-hidden','true');
@@ -522,12 +538,14 @@ function clusterDetails(cluster,project) {
     const line = svgNode('line',{x1:parent.x,y1:parent.y,x2:x,y2:y});
     const label = svgNode('text',{x:(parent.x+x)/2,y:(parent.y+y)/2-5,'text-anchor':'middle'});
     label.textContent = detail.relation;
+    line.dataset.reveal = label.dataset.reveal = detailDepth(detail);
     line.dataset.detail = key;
     line.dataset.parent = parentKey;
     links.append(line,label);
     const isSelected = selected === project.id && selectedDetail && detailKey(selectedDetail) === key;
     const card = action(undefined,() => openDetail(project,detail),'detail-node');
     card.dataset.detailKey = key;
+    card.dataset.reveal = detailDepth(detail);
     card.dataset.label = detail.label;
     card.dataset.component = detail.kind === 'Component' ? detail.label : '';
     card.classList.toggle('detail-selected',Boolean(isSelected));
@@ -1092,8 +1110,8 @@ function showJourney(journey,index) {
     item.append(button);
     return item;
   }));
-  if (view.scale < .65) {
-    view.scale = .65;
+  if (view.scale < zoomThreshold.structure) {
+    view.scale = zoomThreshold.structure;
     applyView();
   }
   render();
@@ -1247,7 +1265,7 @@ function exportMap(full) {
       if (visible(node)) addText(node.textContent,node.getAttribute('x'),node.getAttribute('y'),12,'#d4ff24');
     }
     for (const link of world.querySelectorAll('.detail-links line')) {
-      if (!visible(link.closest('.detail-links'))) continue;
+      if (!visible(link)) continue;
       const cluster = link.closest('.project-cluster');
       const [x,y] = coords(cluster.getBoundingClientRect());
       drawing.append(svgNode('line',{x1:x+Number(link.getAttribute('x1')),y1:y+Number(link.getAttribute('y1')),x2:x+Number(link.getAttribute('x2')),y2:y+Number(link.getAttribute('y2')),stroke:getComputedStyle(link).stroke,'stroke-dasharray':'3 4','stroke-opacity':'.6'}));

@@ -152,23 +152,27 @@ footer{padding:10px 16px;display:flex;justify-content:space-between;gap:8px;flex
 .detail-node strong{display:block;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .detail-node small{display:none}
 .detail-node:hover,.detail-node:focus-visible{border-color:var(--cluster-color);z-index:2}
-[data-depth=overview] .detail-links,[data-depth=overview] .detail-node{display:none}
+[data-depth=overview] .detail-links,
+[data-depth=overview] .detail-node,
+[data-depth=structure] [data-reveal=concepts],
+[data-depth=structure] [data-reveal=details],
+[data-depth=concepts] [data-reveal=details]{display:none}
 [data-depth=overview] .project-orb{width:44px;height:44px}
 [data-depth=overview] .project-title{top:calc(50% + 25px)}
 [data-depth=structure] .detail-node{height:20px}
-[data-depth=details] .project-orb{visibility:hidden}
-[data-depth=details] .project-title{top:50%;transform:translateY(-50%);border:1px solid var(--cluster-color);border-radius:8px;background:color-mix(in srgb,var(--cluster-color) 18%,#131720);padding:7px 10px;justify-items:start;max-width:155px}
-[data-depth=details] .project-title small{display:block;font-size:9px}
-[data-depth=details] .project-title small:first-child{text-transform:uppercase;letter-spacing:.07em}
-[data-depth=details] .node:is(:hover,:focus-visible,.selected,.in-route) .project-title{box-shadow:0 0 0 3px color-mix(in srgb,var(--cluster-color) 20%,transparent)}
-[data-depth=details] .detail-node{width:108px;padding:4px 6px}
-[data-depth=details] .detail-node strong{font-size:10px}
-[data-depth=details] .detail-node small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:8px}
+:is([data-depth=concepts],[data-depth=details]) .project-orb{visibility:hidden}
+:is([data-depth=concepts],[data-depth=details]) .project-title{top:50%;transform:translateY(-50%);border:1px solid var(--cluster-color);border-radius:8px;background:color-mix(in srgb,var(--cluster-color) 18%,#131720);padding:7px 10px;justify-items:start;max-width:155px}
+:is([data-depth=concepts],[data-depth=details]) .project-title small{display:block;font-size:9px}
+:is([data-depth=concepts],[data-depth=details]) .project-title small:first-child{text-transform:uppercase;letter-spacing:.07em}
+:is([data-depth=concepts],[data-depth=details]) .node:is(:hover,:focus-visible,.selected,.in-route) .project-title{box-shadow:0 0 0 3px color-mix(in srgb,var(--cluster-color) 20%,transparent)}
+:is([data-depth=concepts],[data-depth=details]) .detail-node{width:108px;padding:4px 6px}
+:is([data-depth=concepts],[data-depth=details]) .detail-node strong{font-size:10px}
+:is([data-depth=concepts],[data-depth=details]) .detail-node small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:8px}
 .detail-kind{color:var(--cluster-color);text-transform:uppercase;letter-spacing:.06em}
 .detail-note{color:var(--muted)}
-[data-depth=details] .detail-links text{display:block}
+:is([data-depth=concepts],[data-depth=details]) .detail-links text{display:block}
 #edges .edge-label{display:none}
-#edges .edge.active .edge-label,[data-depth=details] #edges .edge-label{display:block}
+#edges .edge.active .edge-label,:is([data-depth=concepts],[data-depth=details]) #edges .edge-label{display:block}
 #zoom-level{color:var(--lime)}
 
 #export-menu{position:relative}
@@ -194,3 +198,4 @@ footer{padding:10px 16px;display:flex;justify-content:space-between;gap:8px;flex
 #zpm-results pre{max-height:290px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;background:var(--bg);border-radius:8px}
 .journey-virtual{pointer-events:auto;cursor:grab}
 .positions-locked .journey-virtual{cursor:default}
+[data-depth=concepts] .detail-links text[data-reveal=details]{display:none}
