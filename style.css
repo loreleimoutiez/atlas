@@ -106,26 +106,35 @@ footer{padding:10px 16px;display:flex;justify-content:space-between;gap:8px;flex
 #clear-workspace:hover:not(:disabled){border-color:#ff9b98;color:#ffb5b2}
 
 #route-endpoints{display:grid;gap:8px}
-.journey{position:absolute;inset:0;overflow:auto;cursor:auto;touch-action:pan-y;background:#080a10;padding:clamp(16px,4vw,48px);z-index:1}
-.journey header{display:flex;align-items:start;gap:10px;justify-content:space-between}
-.journey h2{margin:0;font-size:clamp(20px,3vw,34px);letter-spacing:-.035em}
+#inspector.has-journey{width:320px}
+#journey{padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:18px}
+#journey header{display:grid;gap:8px;justify-items:start}
+#journey h2{margin:0;font-size:20px;letter-spacing:-.03em}
 #journey-source,.journey small{color:var(--muted);font-size:13px}
-.journey-diagram{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);align-items:start;gap:12px;margin:36px 0 16px}
-.journey-node{position:relative;align-self:start;display:grid;justify-items:center;gap:8px;color:var(--text);text-align:center;overflow-wrap:anywhere;font-weight:650}
-.journey-node::before{content:"";width:54px;height:54px;border:2px solid var(--lime);border-radius:50%;background:radial-gradient(circle,var(--lime) 0 4px,#213846 5px,#101521 74%);box-shadow:0 0 18px #d4ff2428}
-.journey-transfer{min-width:0;text-align:center;color:var(--lime);font-size:14px;overflow-wrap:anywhere;align-self:start;min-height:56px;display:flex;flex-direction:column;justify-content:center}
-.journey-wire{height:2px;position:relative;background:var(--lime);margin-top:8px}
-.journey-wire::after{content:"";position:absolute;right:0;top:-4px;border-left:7px solid var(--lime);border-top:5px solid transparent;border-bottom:5px solid transparent}
-.journey-wire i{position:absolute;left:0;top:-3px;width:8px;height:8px;border-radius:50%;background:#fafafa;box-shadow:0 0 12px var(--lime);animation:journey-motion 1.6s linear infinite}
-@keyframes journey-motion{to{left:calc(100% - 8px)}}
-#journey-detail{line-height:1.55}
-#journey-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px;padding:0;list-style:none}
-#journey-steps button{width:100%;height:100%;text-align:left}
+#journey-source{margin:6px 0}
+#journey-data{color:var(--lime)!important;font-weight:650;margin-top:4px}
+#journey-detail small,.source-path{display:block;margin-top:8px;overflow-wrap:anywhere}
+#journey-steps{display:grid;gap:7px;padding:0;list-style:none}
+#journey-steps li{margin:0}
+#journey-steps button{width:100%;text-align:left}
 #journey-steps small{display:block;margin-top:3px}
 #journey-steps button[aria-current=step]{border-color:var(--lime);background:#252f11}
-@media(prefers-reduced-motion:reduce){.journey-wire i{animation:none;left:50%}}
-
-#journey-detail small{display:block;margin-top:8px;overflow-wrap:anywhere}
+#journey-nodes{position:absolute;inset:0;pointer-events:none}
+#edges #journey-lines path{stroke:var(--lime);stroke-width:3}
+#nodes .journey-target,.journey-virtual{display:block;visibility:visible;border:1px solid var(--lime);box-shadow:0 0 16px #d4ff2440;background:#283513}
+#nodes .project-orb.journey-target{display:grid}
+#nodes .detail-node.journey-target{display:block;min-height:20px}
+.journey-virtual{position:absolute;transform:translate(-50%,-50%);padding:4px 8px;max-width:145px;border-radius:6px;text-align:center;font-size:12px}
+#search-results button{display:block;width:100%;text-align:left;overflow-wrap:anywhere;margin:5px 0}
+#search-results small{display:block;color:var(--muted);margin-top:3px}
+.search-count{margin:4px 0;color:var(--muted);font-size:13px}
+.detail-journey{display:block;margin-top:8px;text-align:left}
+.detail-node.detail-selected{border-color:var(--cluster-color);box-shadow:0 0 0 2px var(--cluster-color)}
+@media(max-width:850px){
+  main:has(#inspector.has-journey){height:auto;min-height:calc(100dvh - 68px)}
+  #inspector.has-journey{position:static;width:min(34vw,320px)}
+}
+@media(max-width:570px){#inspector.has-journey{width:100%;border-top:1px solid var(--line)}}
 
 .project-cluster{position:absolute;width:196px;height:64px;pointer-events:none}
 .project-cluster.dim{opacity:.24}

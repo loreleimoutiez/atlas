@@ -309,6 +309,7 @@ export function projectJourneys(projects) {
   return projects.flatMap(project => (project.journeys ?? []).map((journey,index) => ({
     ...journey,
     id:JSON.stringify([project.id,index]),
+    projectId:project.id,
     title:project.name+' · '+journey.title,
     source:(project.location ?? project.name)+'/'+journey.source
   })));

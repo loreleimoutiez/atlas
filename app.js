@@ -36,6 +36,8 @@ let routeIndex = -1;
 let routeTimer;
 let journeys = [];
 let guidedIndex = -1;
+let guidedJourney = null;
+let searchMatches = [];
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 const width = 196;
 const height = 64;
@@ -163,6 +165,8 @@ function drawEdges() {
   const motion = $('edge-motion');
   lines.replaceChildren();
   motion.replaceChildren();
+  $('journey-lines').replaceChildren();
+  $('journey-nodes').replaceChildren();
   const neighbors = focus ? neighborhood() : null;
   const routeEdge = route[routeIndex];
   const detailed = world.dataset.depth === 'details';
@@ -215,6 +219,122 @@ function drawEdges() {
       motion.append(dot);
     }
   }
+  drawGuidedTransfer();
+}
+
+function transferNodes() {
+  const step = guidedJourney?.steps[guidedIndex];
+  if (!step) return [];
+  const owner = projects.find(project => project.id === guidedJourney.projectId);
+  const positionById = new Map([...$('nodes').children].map(cluster => [cluster.querySelector('.node').dataset.id,cluster]));
+  return step.slice(0,2).map((label,index) => {
+    const projectsByName = projects.filter(project => [project.name,...project.ids].some(id => normalizeQuery(id) === normalizeQuery(label)));
+    const cluster = projectsByName.length === 1 ? positionById.get(projectsByName[0].id) : null;
+    const projectCard = cluster?.querySelector(world.dataset.depth === 'details' ? '.project-title' : '.project-orb');
+    const ownerCluster = owner && positionById.get(owner.id);
+    const component = ownerCluster && [...ownerCluster.querySelectorAll('.detail-node')].find(card => card.dataset.component === label);
+    if (projectCard || component) return {label,card:projectCard ?? component};
+    const base = owner ?? projects[0] ?? {x:0,y:0};
+    const card = element('div',label,'journey-virtual');
+    card.style.left = (base.x+width/2+(index ? 105 : -105))+'px';
+    card.style.top = (base.y-155)+'px';
+    $('journey-nodes').append(card);
+    return {label,card};
+  });
+}
+
+function drawGuidedTransfer() {
+  for (const card of $('nodes').querySelectorAll('.journey-target')) card.classList.remove('journey-target');
+  const transfer = transferNodes();
+  if (!transfer.length) return;
+  for (const {card} of transfer) card.classList.add('journey-target');
+  const origin = world.getBoundingClientRect();
+  const [from,to] = transfer.map(({card}) => {
+    const rect = card.getBoundingClientRect();
+    return {x:(rect.left+rect.width/2-origin.left)/view.scale,y:(rect.top+rect.height/2-origin.top)/view.scale,
+      halfWidth:rect.width/(2*view.scale),halfHeight:rect.height/(2*view.scale)};
+  });
+  const angle = Math.atan2(to.y-from.y,to.x-from.x);
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const inset = point => Math.min(point.halfWidth/Math.abs(dx),point.halfHeight/Math.abs(dy));
+  const start = inset(from);
+  const end = inset(to)+4;
+  const midX = (from.x+to.x)/2;
+  const midY = (from.y+to.y)/2;
+  const path = from.x === to.x && from.y === to.y
+    ? `M${from.x+from.halfWidth} ${from.y} c55 -55 55 55 6 6`
+    : `M${from.x+dx*start} ${from.y+dy*start} Q${midX+dy*22} ${midY-dx*22} ${to.x-dx*end} ${to.y-dy*end}`;
+  const line = svgNode('path',{d:path,'marker-end':'url(#arrow-active)'});
+  const group = $('journey-lines');
+  group.append(line);
+  if (!motionPreference.matches) {
+    const dot = svgNode('circle',{r:5,class:'flow-dot'});
+    dot.append(svgNode('animateMotion',{path,dur:'1.4s',repeatCount:'indefinite'}));
+    group.append(dot);
+  }
+  group.dataset.centerX = midX;
+  group.dataset.centerY = midY;
+  group.dataset.spanX = Math.abs(to.x-from.x);
+  group.dataset.spanY = Math.abs(to.y-from.y);
+}
+
+function frameTransfer() {
+  const line = $('journey-lines').dataset;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const scale = Math.max(.12,Math.min(1.45,(w-32)/(Number(line.spanX)+162),(h-80)/(Number(line.spanY)+100)));
+  view = {scale,x:w/2-Number(line.centerX)*scale,y:(h-36)/2-Number(line.centerY)*scale};
+  applyView();
+}
+
+function normalizeQuery(value) {
+  return String(value ?? '').normalize('NFD').replace(/\p{Mark}/gu,'').trim().toLowerCase();
+}
+
+function openDetail(project,detail) {
+  selected = project.id;
+  selectedEdge = null;
+  selectedDetail = detail;
+  render();
+  const cluster = [...$('nodes').children].find(item => item.querySelector('.node').dataset.id === project.id);
+  const card = [...cluster.querySelectorAll('.detail-node')].find(item => item.getAttribute('aria-current') === 'true');
+  if (!card) return;
+  view.scale = Math.max(view.scale,1.55);
+  view.x = canvas.clientWidth/2 - (project.x+card.offsetLeft)*view.scale;
+  view.y = canvas.clientHeight/2 - (project.y+card.offsetTop)*view.scale;
+  applyView();
+}
+
+function renderSearch(query) {
+  const list = $('search-results');
+  list.hidden = !query;
+  list.replaceChildren();
+  searchMatches = [];
+  if (!query) return;
+  const tokens = query.split(/\s+/);
+  const add = (project,label,kind,fields,open) => {
+    const name = normalizeQuery(label);
+    const corpus = normalizeQuery([label,kind,project.name,...fields].join(' '));
+    if (tokens.every(token => corpus.includes(token))) {
+      const score = name === query ? 3 : name.startsWith(query) ? 2 : name.includes(query) ? 1 : 0;
+      searchMatches.push({project,label,kind,score,open});
+    }
+  };
+  for (const project of projects) {
+    add(project,project.name,'Project',[project.location,...project.ids],() => reveal(project));
+    for (const detail of projectDetails(project)) {
+      add(project,detail.label,detail.kind,[detail.note,detail.source,...(detail.sources ?? [])],() => openDetail(project,detail));
+    }
+  }
+  searchMatches.sort((a,b) => b.score-a.score || a.label.localeCompare(b.label));
+  const count = searchMatches.length;
+  list.append(element('p',count ? `${count} match${count === 1 ? '' : 'es'}${count > 40 ? ' · first 40 shown' : ''}` : 'No matches','search-count'));
+  for (const {project,label,kind,open} of searchMatches.slice(0,40)) {
+    const button = action(undefined,open);
+    button.append(element('strong',label),element('small',kind === 'Project' ? kind : kind+' · '+project.name));
+    list.append(button);
+  }
 }
 
 function select(id) {
@@ -250,29 +370,41 @@ function projectDetails(project) {
   for (const journey of project.journeys ?? []) {
     for (const [from,to,payload,,source] of journey.steps) {
       for (const label of [from,to]) {
-        if (!components.has(label)) components.set(label,{kind:'Component',label,note:payload,source:source ?? journey.source,relation:'documents'});
+        const path = source ?? journey.source;
+        const existing = components.get(label);
+        if (!existing) components.set(label,{kind:'Component',label,note:payload,source:path,sources:[],relation:'documents'});
+        else if (path !== existing.source && !existing.sources.includes(path)) existing.sources.push(path);
       }
     }
   }
-  details.push(...[...components.values()].slice(0,4));
-  for (const summary of project.summaries.slice(0,2)) details.push({
+  details.push(...components.values());
+  for (const summary of project.summaries) details.push({
     kind:'Documentation',label:summary.title,note:summary.path,source:summary.path,relation:'described in'
   });
   const dependencies = new Map();
   for (const {id,path} of project.dependencies) {
     if (!dependencies.has(id)) dependencies.set(id,{kind:'Dependency',label:id,note:'Declared in the manifest',source:path,relation:'declares'});
   }
-  details.push(...[...dependencies.values()].slice(0,3));
-  if (details.length < 3) {
-    for (const id of project.ids.slice(0,3-details.length)) details.push({
-      kind:'Identifier',label:id,note:'Declared or documented identifier',relation:'identified by'
-    });
-  }
-  return details.slice(0,8);
+  details.push(...dependencies.values());
+  for (const id of project.ids) details.push({
+    kind:'Identifier',label:id,note:'Declared or documented identifier',relation:'identified by'
+  });
+  return details;
 }
 
 function clusterDetails(cluster,project) {
-  const details = projectDetails(project);
+  const allDetails = projectDetails(project);
+  const transfers = guidedJourney?.steps[guidedIndex]?.slice(0,2) ?? [];
+  const isEndpoint = detail => detail.kind === 'Component' && transfers.includes(detail.label);
+  const isSelected = detail => selected === project.id && selectedDetail?.kind === detail.kind && selectedDetail?.label === detail.label;
+  const required = allDetails.filter(detail => isSelected(detail) ||
+    (project.id === guidedJourney?.projectId && isEndpoint(detail)));
+  const details = allDetails.slice(0,8);
+  for (const detail of required) {
+    if (details.includes(detail)) continue;
+    const slot = details.findLastIndex(candidate => !required.includes(candidate));
+    if (slot !== -1) details[slot] = detail;
+  }
   if (!details.length) return;
   cluster.classList.add('has-details');
   const radius = details.length > 6 ? 123 : 105;
@@ -292,12 +424,10 @@ function clusterDetails(cluster,project) {
     const label = svgNode('text',{x:width/2+dx*.53,y:height/2+dy*.53-5,'text-anchor':'middle'});
     label.textContent = detail.relation;
     links.append(line,label);
-    const card = action(undefined,() => {
-      selected = project.id;
-      selectedEdge = null;
-      selectedDetail = detail;
-      inspector();
-    },'detail-node');
+    const card = action(undefined,() => openDetail(project,detail),'detail-node');
+    card.dataset.component = detail.kind === 'Component' ? detail.label : '';
+    card.classList.toggle('detail-selected',isSelected(detail));
+    if (isSelected(detail)) card.setAttribute('aria-current','true');
     card.style.left = x+'px';
     card.style.top = y+'px';
     card.append(element('small',detail.kind,'detail-kind'),element('strong',detail.label),element('small',detail.note,'detail-note'));
@@ -307,9 +437,9 @@ function clusterDetails(cluster,project) {
 }
 
 function inspector() {
-  const panel = $('inspector');
+  const panel = $('selection-details');
   const project = projects.find(p => p.id === selected);
-  panel.hidden = !project && !selectedEdge;
+  $('inspector').hidden = !project && !selectedEdge && !guidedJourney;
   panel.replaceChildren();
   if (selectedEdge) {
     const edge = selectedEdge;
@@ -325,7 +455,16 @@ function inspector() {
   if (selectedDetail) {
     const detail = selectedDetail;
     panel.append(action('Back to project',() => select(project.id)),element('p',project.name+' / '+detail.kind),element('h2',detail.label),element('p',detail.note));
-    if (detail.source) panel.append(element('h3','Source'),element('code',detail.source));
+    for (const source of [detail.source,...(detail.sources ?? [])].filter(Boolean)) {
+      panel.append(element('code',source,'source-path'));
+    }
+    const related = journeys.filter(journey => journey.projectId === project.id &&
+      journey.steps.some(([from,to]) => from === detail.label || to === detail.label));
+    for (const journey of related) panel.append(action('Play: '+journey.title,() => {
+      $('guided-route').value = journey.id;
+      $('guided-route').onchange();
+      stepRoute(true);
+    },'detail-journey'));
     return;
   }
   panel.append(action('Close',() => select(null)),element('h2',project.name));
@@ -356,11 +495,13 @@ function inspector() {
 }
 
 function render() {
-  const query = $('search').value.trim().toLowerCase();
+  const query = normalizeQuery($('search').value);
+  renderSearch(query);
   $('projects').replaceChildren();
+  $('projects').hidden = Boolean(query);
   $('nodes').replaceChildren();
   $('project-count').textContent = projects.length;
-  $('empty').hidden = Boolean(projects.length);
+  $('empty').hidden = Boolean(projects.length || guidedJourney);
   $('export').disabled = !projects.length;
   $('sample').hidden = Boolean(projects.length);
   const neighbors = focus ? neighborhood() : null;
@@ -368,8 +509,8 @@ function render() {
   $('focus').setAttribute('aria-pressed',String(focus));
   $('explore').hidden = !projects.length && !journeys.length && $('analyze-codex').hidden;
   for (const project of projects) {
-    const matches = [project.name,...project.ids].some(value => value.toLowerCase().includes(query));
-    if (matches) {
+    const matches = !query || searchMatches.some(match => match.project === project);
+    if (!query) {
       const row = action(project.name,() => reveal(project));
       row.setAttribute('aria-current',String(project.id === selected));
       $('projects').append(row);
@@ -566,7 +707,7 @@ function finishPointer(event) {
 for (const event of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(event,finishPointer);
 window.addEventListener('pointerup',finishPointer);
 canvas.addEventListener('wheel',event => {
-  if (!projects.length || !$('journey').hidden) return;
+  if (!projects.length && !guidedJourney) return;
   event.preventDefault();
   const rect = canvas.getBoundingClientRect();
   zoom(Math.exp(-Math.max(-120,Math.min(120,event.deltaY))*.002),event.clientX-rect.left,event.clientY-rect.top);
@@ -585,6 +726,12 @@ canvas.addEventListener('keydown',event => {
   applyView();
 });
 $('search').oninput = render;
+$('search').addEventListener('keydown',event => {
+  if (event.key === 'Enter' && searchMatches.length) {
+    event.preventDefault();
+    searchMatches[0].open();
+  }
+});
 $('hypotheses').onchange = update;
 $('focus').onclick = () => { focus = !focus; render(); };
 $('layout').onclick = () => {
@@ -638,7 +785,10 @@ function clearRoute() {
   route = [];
   routeIndex = -1;
   guidedIndex = -1;
+  guidedJourney = null;
+  $('inspector').classList.remove('has-journey');
   $('journey').hidden = true;
+  svg.unpauseAnimations();
   playbackLabel('Play journey');
   $('route-status').value = '';
 }
@@ -646,16 +796,14 @@ function clearRoute() {
 function showJourney(journey,index) {
   const opening = $('journey').hidden;
   guidedIndex = index;
+  guidedJourney = journey;
   const [from,to,data,detail,evidence] = journey.steps[index];
   $('journey').hidden = false;
-  if (opening) {
-    $('routes').open = false;
-    $('journey-play').focus({preventScroll:true});
-  }
+  $('inspector').classList.add('has-journey');
+  if (opening) $('routes').open = false;
   $('journey-title').textContent = journey.title;
   $('journey-source').textContent = (journey.inferred ? 'Codex suggestion · ' : 'Documented journey · ')+journey.source;
-  $('journey-from').textContent = from;
-  $('journey-to').textContent = to;
+  $('journey-transfer').textContent = `Step ${index+1} of ${journey.steps.length} · ${from} → ${to}`;
   $('journey-data').textContent = data;
   $('journey-detail').replaceChildren();
   if (detail) $('journey-detail').append(element('span',detail));
@@ -666,6 +814,7 @@ function showJourney(journey,index) {
     const button = action(undefined,() => {
       clearTimeout(routeTimer);
       routeTimer = undefined;
+      svg.unpauseAnimations();
       playbackLabel('Resume');
       showJourney(journey,step);
       $('journey-steps').children[step].querySelector('button').focus();
@@ -675,9 +824,17 @@ function showJourney(journey,index) {
     item.append(button);
     return item;
   }));
+  if (view.scale < .65) {
+    view.scale = .65;
+    applyView();
+  }
+  render();
+  frameTransfer();
+  if (opening) $('journey-play').focus({preventScroll:true});
 }
 
 function stepRoute(automatic,direction = 1) {
+  svg.unpauseAnimations();
   const journey = journeys.find(item => item.id === $('guided-route').value);
   if (journey) {
     const count = journey.steps.length;
@@ -717,6 +874,7 @@ $('route-play').onclick = () => {
   if (routeTimer !== undefined) {
     clearTimeout(routeTimer);
     routeTimer = undefined;
+    svg.pauseAnimations();
     playbackLabel('Resume');
   } else stepRoute(true);
 };

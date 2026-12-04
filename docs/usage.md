@@ -10,6 +10,7 @@ Atlas uses Git repositories and manifests as markers. It generally keeps nested 
 
 - Drag the canvas to pan and drag a project to move it. Use the mouse wheel or the bottom-left controls to zoom.
 - **Arrange by connections** groups linked projects. **Isolate neighbors** highlights direct links to the selected project.
+- Search by project, component, dependency, description, or source file. Select a result or press Enter to center on the first match.
 - Zoom in to reveal satellite cards. Select a project, satellite, or link to open its details. **Center and explore** opens the detailed view for a project.
 
 | Relationship | Meaning |
@@ -20,7 +21,7 @@ Atlas uses Git repositories and manifests as markers. It generally keeps nested 
 
 ## Follow a journey
 
-Open **Journeys** and select a detected exchange or **Between two projects**. Playback shows the sender, recipient, and payload when the source provides it. Use the playback controls or select a step to navigate.
+Open **Journeys** and select a detected exchange or **Between two projects**. Playback follows the sender and recipient on the map. The side panel shows the payload, explanation, and source when available. Atlas uses temporary map cards for journey participants that have no matching project or component. Use the playback controls or select a step to navigate.
 
 Diagrams and dependencies describe architecture or configuration. Atlas does not capture live traffic. A project can have map connections without a detailed journey when its documentation contains no supported diagram.
 

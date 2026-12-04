@@ -114,26 +114,35 @@ footer{padding:10px 16px;display:flex;justify-content:space-between;gap:8px;flex
 #clear-workspace:hover:not(:disabled){border-color:#ff9b98;color:#ffb5b2}
 
 #route-endpoints{display:grid;gap:8px}
-.journey{position:absolute;inset:0;overflow:auto;cursor:auto;touch-action:pan-y;background:#080a10;padding:clamp(16px,4vw,48px);z-index:1}
-.journey header{display:flex;align-items:start;gap:10px;justify-content:space-between}
-.journey h2{margin:0;font-size:clamp(20px,3vw,34px);letter-spacing:-.035em}
+#inspector.has-journey{width:320px}
+#journey{padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:18px}
+#journey header{display:grid;gap:8px;justify-items:start}
+#journey h2{margin:0;font-size:20px;letter-spacing:-.03em}
 #journey-source,.journey small{color:var(--muted);font-size:13px}
-.journey-diagram{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);align-items:start;gap:12px;margin:36px 0 16px}
-.journey-node{position:relative;align-self:start;display:grid;justify-items:center;gap:8px;color:var(--text);text-align:center;overflow-wrap:anywhere;font-weight:650}
-.journey-node::before{content:"";width:54px;height:54px;border:2px solid var(--lime);border-radius:50%;background:radial-gradient(circle,var(--lime) 0 4px,#213846 5px,#101521 74%);box-shadow:0 0 18px #d4ff2428}
-.journey-transfer{min-width:0;text-align:center;color:var(--lime);font-size:14px;overflow-wrap:anywhere;align-self:start;min-height:56px;display:flex;flex-direction:column;justify-content:center}
-.journey-wire{height:2px;position:relative;background:var(--lime);margin-top:8px}
-.journey-wire::after{content:"";position:absolute;right:0;top:-4px;border-left:7px solid var(--lime);border-top:5px solid transparent;border-bottom:5px solid transparent}
-.journey-wire i{position:absolute;left:0;top:-3px;width:8px;height:8px;border-radius:50%;background:#fafafa;box-shadow:0 0 12px var(--lime);animation:journey-motion 1.6s linear infinite}
-@keyframes journey-motion{to{left:calc(100% - 8px)}}
-#journey-detail{line-height:1.55}
-#journey-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px;padding:0;list-style:none}
-#journey-steps button{width:100%;height:100%;text-align:left}
+#journey-source{margin:6px 0}
+#journey-data{color:var(--lime)!important;font-weight:650;margin-top:4px}
+#journey-detail small,.source-path{display:block;margin-top:8px;overflow-wrap:anywhere}
+#journey-steps{display:grid;gap:7px;padding:0;list-style:none}
+#journey-steps li{margin:0}
+#journey-steps button{width:100%;text-align:left}
 #journey-steps small{display:block;margin-top:3px}
 #journey-steps button[aria-current=step]{border-color:var(--lime);background:#252f11}
-@media(prefers-reduced-motion:reduce){.journey-wire i{animation:none;left:50%}}
-
-#journey-detail small{display:block;margin-top:8px;overflow-wrap:anywhere}
+#journey-nodes{position:absolute;inset:0;pointer-events:none}
+#edges #journey-lines path{stroke:var(--lime);stroke-width:3}
+#nodes .journey-target,.journey-virtual{display:block;visibility:visible;border:1px solid var(--lime);box-shadow:0 0 16px #d4ff2440;background:#283513}
+#nodes .project-orb.journey-target{display:grid}
+#nodes .detail-node.journey-target{display:block;min-height:20px}
+.journey-virtual{position:absolute;transform:translate(-50%,-50%);padding:4px 8px;max-width:145px;border-radius:6px;text-align:center;font-size:12px}
+#search-results button{display:block;width:100%;text-align:left;overflow-wrap:anywhere;margin:5px 0}
+#search-results small{display:block;color:var(--muted);margin-top:3px}
+.search-count{margin:4px 0;color:var(--muted);font-size:13px}
+.detail-journey{display:block;margin-top:8px;text-align:left}
+.detail-node.detail-selected{border-color:var(--cluster-color);box-shadow:0 0 0 2px var(--cluster-color)}
+@media(max-width:850px){
+  main:has(#inspector.has-journey){height:auto;min-height:calc(100dvh - 68px)}
+  #inspector.has-journey{position:static;width:min(34vw,320px)}
+}
+@media(max-width:570px){#inspector.has-journey{width:100%;border-top:1px solid var(--line)}}
 
 .project-cluster{position:absolute;width:196px;height:64px;pointer-events:none}
 .project-cluster.dim{opacity:.24}
@@ -482,6 +491,7 @@ function projectJourneys(projects) {
   return projects.flatMap(project => (project.journeys ?? []).map((journey,index) => ({
     ...journey,
     id:JSON.stringify([project.id,index]),
+    projectId:project.id,
     title:project.name+' · '+journey.title,
     source:(project.location ?? project.name)+'/'+journey.source
   })));
@@ -524,6 +534,8 @@ let routeIndex = -1;
 let routeTimer;
 let journeys = [];
 let guidedIndex = -1;
+let guidedJourney = null;
+let searchMatches = [];
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 const width = 196;
 const height = 64;
@@ -651,6 +663,8 @@ function drawEdges() {
   const motion = $('edge-motion');
   lines.replaceChildren();
   motion.replaceChildren();
+  $('journey-lines').replaceChildren();
+  $('journey-nodes').replaceChildren();
   const neighbors = focus ? neighborhood() : null;
   const routeEdge = route[routeIndex];
   const detailed = world.dataset.depth === 'details';
@@ -703,6 +717,122 @@ function drawEdges() {
       motion.append(dot);
     }
   }
+  drawGuidedTransfer();
+}
+
+function transferNodes() {
+  const step = guidedJourney?.steps[guidedIndex];
+  if (!step) return [];
+  const owner = projects.find(project => project.id === guidedJourney.projectId);
+  const positionById = new Map([...$('nodes').children].map(cluster => [cluster.querySelector('.node').dataset.id,cluster]));
+  return step.slice(0,2).map((label,index) => {
+    const projectsByName = projects.filter(project => [project.name,...project.ids].some(id => normalizeQuery(id) === normalizeQuery(label)));
+    const cluster = projectsByName.length === 1 ? positionById.get(projectsByName[0].id) : null;
+    const projectCard = cluster?.querySelector(world.dataset.depth === 'details' ? '.project-title' : '.project-orb');
+    const ownerCluster = owner && positionById.get(owner.id);
+    const component = ownerCluster && [...ownerCluster.querySelectorAll('.detail-node')].find(card => card.dataset.component === label);
+    if (projectCard || component) return {label,card:projectCard ?? component};
+    const base = owner ?? projects[0] ?? {x:0,y:0};
+    const card = element('div',label,'journey-virtual');
+    card.style.left = (base.x+width/2+(index ? 105 : -105))+'px';
+    card.style.top = (base.y-155)+'px';
+    $('journey-nodes').append(card);
+    return {label,card};
+  });
+}
+
+function drawGuidedTransfer() {
+  for (const card of $('nodes').querySelectorAll('.journey-target')) card.classList.remove('journey-target');
+  const transfer = transferNodes();
+  if (!transfer.length) return;
+  for (const {card} of transfer) card.classList.add('journey-target');
+  const origin = world.getBoundingClientRect();
+  const [from,to] = transfer.map(({card}) => {
+    const rect = card.getBoundingClientRect();
+    return {x:(rect.left+rect.width/2-origin.left)/view.scale,y:(rect.top+rect.height/2-origin.top)/view.scale,
+      halfWidth:rect.width/(2*view.scale),halfHeight:rect.height/(2*view.scale)};
+  });
+  const angle = Math.atan2(to.y-from.y,to.x-from.x);
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const inset = point => Math.min(point.halfWidth/Math.abs(dx),point.halfHeight/Math.abs(dy));
+  const start = inset(from);
+  const end = inset(to)+4;
+  const midX = (from.x+to.x)/2;
+  const midY = (from.y+to.y)/2;
+  const path = from.x === to.x && from.y === to.y
+    ? `M${from.x+from.halfWidth} ${from.y} c55 -55 55 55 6 6`
+    : `M${from.x+dx*start} ${from.y+dy*start} Q${midX+dy*22} ${midY-dx*22} ${to.x-dx*end} ${to.y-dy*end}`;
+  const line = svgNode('path',{d:path,'marker-end':'url(#arrow-active)'});
+  const group = $('journey-lines');
+  group.append(line);
+  if (!motionPreference.matches) {
+    const dot = svgNode('circle',{r:5,class:'flow-dot'});
+    dot.append(svgNode('animateMotion',{path,dur:'1.4s',repeatCount:'indefinite'}));
+    group.append(dot);
+  }
+  group.dataset.centerX = midX;
+  group.dataset.centerY = midY;
+  group.dataset.spanX = Math.abs(to.x-from.x);
+  group.dataset.spanY = Math.abs(to.y-from.y);
+}
+
+function frameTransfer() {
+  const line = $('journey-lines').dataset;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const scale = Math.max(.12,Math.min(1.45,(w-32)/(Number(line.spanX)+162),(h-80)/(Number(line.spanY)+100)));
+  view = {scale,x:w/2-Number(line.centerX)*scale,y:(h-36)/2-Number(line.centerY)*scale};
+  applyView();
+}
+
+function normalizeQuery(value) {
+  return String(value ?? '').normalize('NFD').replace(/\p{Mark}/gu,'').trim().toLowerCase();
+}
+
+function openDetail(project,detail) {
+  selected = project.id;
+  selectedEdge = null;
+  selectedDetail = detail;
+  render();
+  const cluster = [...$('nodes').children].find(item => item.querySelector('.node').dataset.id === project.id);
+  const card = [...cluster.querySelectorAll('.detail-node')].find(item => item.getAttribute('aria-current') === 'true');
+  if (!card) return;
+  view.scale = Math.max(view.scale,1.55);
+  view.x = canvas.clientWidth/2 - (project.x+card.offsetLeft)*view.scale;
+  view.y = canvas.clientHeight/2 - (project.y+card.offsetTop)*view.scale;
+  applyView();
+}
+
+function renderSearch(query) {
+  const list = $('search-results');
+  list.hidden = !query;
+  list.replaceChildren();
+  searchMatches = [];
+  if (!query) return;
+  const tokens = query.split(/\s+/);
+  const add = (project,label,kind,fields,open) => {
+    const name = normalizeQuery(label);
+    const corpus = normalizeQuery([label,kind,project.name,...fields].join(' '));
+    if (tokens.every(token => corpus.includes(token))) {
+      const score = name === query ? 3 : name.startsWith(query) ? 2 : name.includes(query) ? 1 : 0;
+      searchMatches.push({project,label,kind,score,open});
+    }
+  };
+  for (const project of projects) {
+    add(project,project.name,'Project',[project.location,...project.ids],() => reveal(project));
+    for (const detail of projectDetails(project)) {
+      add(project,detail.label,detail.kind,[detail.note,detail.source,...(detail.sources ?? [])],() => openDetail(project,detail));
+    }
+  }
+  searchMatches.sort((a,b) => b.score-a.score || a.label.localeCompare(b.label));
+  const count = searchMatches.length;
+  list.append(element('p',count ? `${count} match${count === 1 ? '' : 'es'}${count > 40 ? ' · first 40 shown' : ''}` : 'No matches','search-count'));
+  for (const {project,label,kind,open} of searchMatches.slice(0,40)) {
+    const button = action(undefined,open);
+    button.append(element('strong',label),element('small',kind === 'Project' ? kind : kind+' · '+project.name));
+    list.append(button);
+  }
 }
 
 function select(id) {
@@ -738,29 +868,41 @@ function projectDetails(project) {
   for (const journey of project.journeys ?? []) {
     for (const [from,to,payload,,source] of journey.steps) {
       for (const label of [from,to]) {
-        if (!components.has(label)) components.set(label,{kind:'Component',label,note:payload,source:source ?? journey.source,relation:'documents'});
+        const path = source ?? journey.source;
+        const existing = components.get(label);
+        if (!existing) components.set(label,{kind:'Component',label,note:payload,source:path,sources:[],relation:'documents'});
+        else if (path !== existing.source && !existing.sources.includes(path)) existing.sources.push(path);
       }
     }
   }
-  details.push(...[...components.values()].slice(0,4));
-  for (const summary of project.summaries.slice(0,2)) details.push({
+  details.push(...components.values());
+  for (const summary of project.summaries) details.push({
     kind:'Documentation',label:summary.title,note:summary.path,source:summary.path,relation:'described in'
   });
   const dependencies = new Map();
   for (const {id,path} of project.dependencies) {
     if (!dependencies.has(id)) dependencies.set(id,{kind:'Dependency',label:id,note:'Declared in the manifest',source:path,relation:'declares'});
   }
-  details.push(...[...dependencies.values()].slice(0,3));
-  if (details.length < 3) {
-    for (const id of project.ids.slice(0,3-details.length)) details.push({
-      kind:'Identifier',label:id,note:'Declared or documented identifier',relation:'identified by'
-    });
-  }
-  return details.slice(0,8);
+  details.push(...dependencies.values());
+  for (const id of project.ids) details.push({
+    kind:'Identifier',label:id,note:'Declared or documented identifier',relation:'identified by'
+  });
+  return details;
 }
 
 function clusterDetails(cluster,project) {
-  const details = projectDetails(project);
+  const allDetails = projectDetails(project);
+  const transfers = guidedJourney?.steps[guidedIndex]?.slice(0,2) ?? [];
+  const isEndpoint = detail => detail.kind === 'Component' && transfers.includes(detail.label);
+  const isSelected = detail => selected === project.id && selectedDetail?.kind === detail.kind && selectedDetail?.label === detail.label;
+  const required = allDetails.filter(detail => isSelected(detail) ||
+    (project.id === guidedJourney?.projectId && isEndpoint(detail)));
+  const details = allDetails.slice(0,8);
+  for (const detail of required) {
+    if (details.includes(detail)) continue;
+    const slot = details.findLastIndex(candidate => !required.includes(candidate));
+    if (slot !== -1) details[slot] = detail;
+  }
   if (!details.length) return;
   cluster.classList.add('has-details');
   const radius = details.length > 6 ? 123 : 105;
@@ -780,12 +922,10 @@ function clusterDetails(cluster,project) {
     const label = svgNode('text',{x:width/2+dx*.53,y:height/2+dy*.53-5,'text-anchor':'middle'});
     label.textContent = detail.relation;
     links.append(line,label);
-    const card = action(undefined,() => {
-      selected = project.id;
-      selectedEdge = null;
-      selectedDetail = detail;
-      inspector();
-    },'detail-node');
+    const card = action(undefined,() => openDetail(project,detail),'detail-node');
+    card.dataset.component = detail.kind === 'Component' ? detail.label : '';
+    card.classList.toggle('detail-selected',isSelected(detail));
+    if (isSelected(detail)) card.setAttribute('aria-current','true');
     card.style.left = x+'px';
     card.style.top = y+'px';
     card.append(element('small',detail.kind,'detail-kind'),element('strong',detail.label),element('small',detail.note,'detail-note'));
@@ -795,9 +935,9 @@ function clusterDetails(cluster,project) {
 }
 
 function inspector() {
-  const panel = $('inspector');
+  const panel = $('selection-details');
   const project = projects.find(p => p.id === selected);
-  panel.hidden = !project && !selectedEdge;
+  $('inspector').hidden = !project && !selectedEdge && !guidedJourney;
   panel.replaceChildren();
   if (selectedEdge) {
     const edge = selectedEdge;
@@ -813,7 +953,16 @@ function inspector() {
   if (selectedDetail) {
     const detail = selectedDetail;
     panel.append(action('Back to project',() => select(project.id)),element('p',project.name+' / '+detail.kind),element('h2',detail.label),element('p',detail.note));
-    if (detail.source) panel.append(element('h3','Source'),element('code',detail.source));
+    for (const source of [detail.source,...(detail.sources ?? [])].filter(Boolean)) {
+      panel.append(element('code',source,'source-path'));
+    }
+    const related = journeys.filter(journey => journey.projectId === project.id &&
+      journey.steps.some(([from,to]) => from === detail.label || to === detail.label));
+    for (const journey of related) panel.append(action('Play: '+journey.title,() => {
+      $('guided-route').value = journey.id;
+      $('guided-route').onchange();
+      stepRoute(true);
+    },'detail-journey'));
     return;
   }
   panel.append(action('Close',() => select(null)),element('h2',project.name));
@@ -844,11 +993,13 @@ function inspector() {
 }
 
 function render() {
-  const query = $('search').value.trim().toLowerCase();
+  const query = normalizeQuery($('search').value);
+  renderSearch(query);
   $('projects').replaceChildren();
+  $('projects').hidden = Boolean(query);
   $('nodes').replaceChildren();
   $('project-count').textContent = projects.length;
-  $('empty').hidden = Boolean(projects.length);
+  $('empty').hidden = Boolean(projects.length || guidedJourney);
   $('export').disabled = !projects.length;
   $('sample').hidden = Boolean(projects.length);
   const neighbors = focus ? neighborhood() : null;
@@ -856,8 +1007,8 @@ function render() {
   $('focus').setAttribute('aria-pressed',String(focus));
   $('explore').hidden = !projects.length && !journeys.length && $('analyze-codex').hidden;
   for (const project of projects) {
-    const matches = [project.name,...project.ids].some(value => value.toLowerCase().includes(query));
-    if (matches) {
+    const matches = !query || searchMatches.some(match => match.project === project);
+    if (!query) {
       const row = action(project.name,() => reveal(project));
       row.setAttribute('aria-current',String(project.id === selected));
       $('projects').append(row);
@@ -1054,7 +1205,7 @@ function finishPointer(event) {
 for (const event of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(event,finishPointer);
 window.addEventListener('pointerup',finishPointer);
 canvas.addEventListener('wheel',event => {
-  if (!projects.length || !$('journey').hidden) return;
+  if (!projects.length && !guidedJourney) return;
   event.preventDefault();
   const rect = canvas.getBoundingClientRect();
   zoom(Math.exp(-Math.max(-120,Math.min(120,event.deltaY))*.002),event.clientX-rect.left,event.clientY-rect.top);
@@ -1073,6 +1224,12 @@ canvas.addEventListener('keydown',event => {
   applyView();
 });
 $('search').oninput = render;
+$('search').addEventListener('keydown',event => {
+  if (event.key === 'Enter' && searchMatches.length) {
+    event.preventDefault();
+    searchMatches[0].open();
+  }
+});
 $('hypotheses').onchange = update;
 $('focus').onclick = () => { focus = !focus; render(); };
 $('layout').onclick = () => {
@@ -1126,7 +1283,10 @@ function clearRoute() {
   route = [];
   routeIndex = -1;
   guidedIndex = -1;
+  guidedJourney = null;
+  $('inspector').classList.remove('has-journey');
   $('journey').hidden = true;
+  svg.unpauseAnimations();
   playbackLabel('Play journey');
   $('route-status').value = '';
 }
@@ -1134,16 +1294,14 @@ function clearRoute() {
 function showJourney(journey,index) {
   const opening = $('journey').hidden;
   guidedIndex = index;
+  guidedJourney = journey;
   const [from,to,data,detail,evidence] = journey.steps[index];
   $('journey').hidden = false;
-  if (opening) {
-    $('routes').open = false;
-    $('journey-play').focus({preventScroll:true});
-  }
+  $('inspector').classList.add('has-journey');
+  if (opening) $('routes').open = false;
   $('journey-title').textContent = journey.title;
   $('journey-source').textContent = (journey.inferred ? 'Codex suggestion · ' : 'Documented journey · ')+journey.source;
-  $('journey-from').textContent = from;
-  $('journey-to').textContent = to;
+  $('journey-transfer').textContent = `Step ${index+1} of ${journey.steps.length} · ${from} → ${to}`;
   $('journey-data').textContent = data;
   $('journey-detail').replaceChildren();
   if (detail) $('journey-detail').append(element('span',detail));
@@ -1154,6 +1312,7 @@ function showJourney(journey,index) {
     const button = action(undefined,() => {
       clearTimeout(routeTimer);
       routeTimer = undefined;
+      svg.unpauseAnimations();
       playbackLabel('Resume');
       showJourney(journey,step);
       $('journey-steps').children[step].querySelector('button').focus();
@@ -1163,9 +1322,17 @@ function showJourney(journey,index) {
     item.append(button);
     return item;
   }));
+  if (view.scale < .65) {
+    view.scale = .65;
+    applyView();
+  }
+  render();
+  frameTransfer();
+  if (opening) $('journey-play').focus({preventScroll:true});
 }
 
 function stepRoute(automatic,direction = 1) {
+  svg.unpauseAnimations();
   const journey = journeys.find(item => item.id === $('guided-route').value);
   if (journey) {
     const count = journey.steps.length;
@@ -1205,6 +1372,7 @@ $('route-play').onclick = () => {
   if (routeTimer !== undefined) {
     clearTimeout(routeTimer);
     routeTimer = undefined;
+    svg.pauseAnimations();
     playbackLabel('Resume');
   } else stepRoute(true);
 };
@@ -1307,7 +1475,8 @@ fit();
     <select id="workspaces"></select>
     <button id="new-workspace" class="quiet">＋ New workspace</button>
     <h2>Projects <span id="project-count">0</span></h2>
-    <input id="search" type="search" placeholder="Search…" aria-label="Search projects">
+    <input id="search" type="search" placeholder="Concept, project, file…" aria-label="Search the map" aria-controls="search-results">
+    <div id="search-results" hidden></div>
     <div id="projects"></div>
     <button id="sample" class="quiet">Open an example</button>
     <button id="clear-workspace" class="quiet" hidden>Clear this workspace</button>
@@ -1334,30 +1503,29 @@ fit();
       </details>
     </div>
     <div id="canvas" tabindex="0" aria-label="Interactive map. Use the arrow keys to pan and plus or minus to zoom.">
-      <div id="world"><svg id="edges" aria-label="Project relationships"><defs></defs><g id="edge-lines"></g><g id="edge-motion"></g></svg><div id="nodes"></div></div>
+      <div id="world"><svg id="edges" aria-label="Project relationships"><defs></defs><g id="edge-lines"></g><g id="edge-motion"></g><g id="journey-lines"></g></svg><div id="nodes"></div><div id="journey-nodes" aria-hidden="true"></div></div>
       <div id="empty" class="empty">
         <div class="orbit" aria-hidden="true"><i class="satellite"></i><i class="satellite"></i><i class="satellite"></i><img class="orbit-mark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJQaXhlbCBnYWxheHkiIHNoYXBlLXJlbmRlcmluZz0iY3Jpc3BFZGdlcyI+CiAgPHBhdGggZmlsbD0iIzAzMDQwNyIgZD0iTTIgMGgxMnYxaDF2MWgxdjEyaC0xdjFoLTF2MUgydi0xSDF2LTFIMFYyaDFWMWgxeiIvPgogIDxwYXRoIGZpbGw9IiNkNGZmMjQiIGQ9Ik03IDNoNHYxaDJ2M2gtMlY1SDdWNEg1VjN6bTAgM2gydjFoMXYySDl2MUg3VjlINlY3aDF6TTMgOWgydjJoNHYxaDJ2MUg1di0xSDN6Ii8+CiAgPHBhdGggZmlsbD0iIzQ4ODZmNSIgZD0iTTEyIDExaDF2MWgtMXoiLz4KPC9zdmc+Cg==" alt="" width="58" height="58"></div>
         <h2>Map your ecosystem</h2>
         <p>Drop folders onto the map. Atlas looks for connections between projects in their manifests and documentation.</p>
         <button id="empty-import" class="primary">Choose a folder</button>
       </div>
-      <section id="journey" class="journey" hidden aria-labelledby="journey-title">
-        <header><div><h2 id="journey-title"></h2><p id="journey-source"></p></div><button id="journey-close">Back to the map</button></header>
-        <div class="journey-diagram" aria-label="Current transfer">
-          <div id="journey-from" class="journey-node"></div>
-          <div class="journey-transfer"><strong id="journey-data"></strong><div class="journey-wire" aria-hidden="true"><i></i></div></div>
-          <div id="journey-to" class="journey-node"></div>
-        </div>
-        <div class="route-actions"><button id="journey-prev">Previous step</button><button id="journey-play" class="primary">Play journey</button><button id="journey-next">Next step</button></div>
-        <p id="journey-detail" aria-live="polite"></p>
-        <ol id="journey-steps" aria-label="Journey steps"></ol>
-      </section>
       <div id="drop" hidden>Drop folders to analyze them</div>
       <div class="controls"><button id="minus" aria-label="Zoom out">−</button><output id="zoom">100 %</output><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit to map</button></div>
     </div>
     <footer><span id="zoom-level"></span><output id="status" role="status">Ready to import</output><div class="legend"><span class="legend-flow">Documented flow</span><span>Declared dependency</span><span>Documentation hint</span></div></footer>
   </section>
-  <aside id="inspector" hidden aria-label="Project details"></aside>
+  <aside id="inspector" hidden aria-label="Details and sources">
+      <section id="journey" class="journey" hidden aria-labelledby="journey-title">
+        <header><div><h2 id="journey-title"></h2><p id="journey-source"></p></div><button id="journey-close">Close journey</button></header>
+        <p id="journey-transfer" aria-live="polite"></p>
+        <p id="journey-data"></p>
+        <div class="route-actions"><button id="journey-prev">Previous step</button><button id="journey-play" class="primary">Play journey</button><button id="journey-next">Next step</button></div>
+        <p id="journey-detail" aria-live="polite"></p>
+        <ol id="journey-steps" aria-label="Journey steps"></ol>
+      </section>
+    <div id="selection-details"></div>
+  </aside>
 </main>
 </body>
 </html>

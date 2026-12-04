@@ -19,7 +19,8 @@
     <select id="workspaces"></select>
     <button id="new-workspace" class="quiet">＋ New workspace</button>
     <h2>Projects <span id="project-count">0</span></h2>
-    <input id="search" type="search" placeholder="Search…" aria-label="Search projects">
+    <input id="search" type="search" placeholder="Concept, project, file…" aria-label="Search the map" aria-controls="search-results">
+    <div id="search-results" hidden></div>
     <div id="projects"></div>
     <button id="sample" class="quiet">Open an example</button>
     <button id="clear-workspace" class="quiet" hidden>Clear this workspace</button>
@@ -46,30 +47,29 @@
       </details>
     </div>
     <div id="canvas" tabindex="0" aria-label="Interactive map. Use the arrow keys to pan and plus or minus to zoom.">
-      <div id="world"><svg id="edges" aria-label="Project relationships"><defs></defs><g id="edge-lines"></g><g id="edge-motion"></g></svg><div id="nodes"></div></div>
+      <div id="world"><svg id="edges" aria-label="Project relationships"><defs></defs><g id="edge-lines"></g><g id="edge-motion"></g><g id="journey-lines"></g></svg><div id="nodes"></div><div id="journey-nodes" aria-hidden="true"></div></div>
       <div id="empty" class="empty">
         <div class="orbit" aria-hidden="true"><i class="satellite"></i><i class="satellite"></i><i class="satellite"></i><img class="orbit-mark" src="assets/atlas-icon.svg?v=4" alt="" width="58" height="58"></div>
         <h2>Map your ecosystem</h2>
         <p>Drop folders onto the map. Atlas looks for connections between projects in their manifests and documentation.</p>
         <button id="empty-import" class="primary">Choose a folder</button>
       </div>
-      <section id="journey" class="journey" hidden aria-labelledby="journey-title">
-        <header><div><h2 id="journey-title"></h2><p id="journey-source"></p></div><button id="journey-close">Back to the map</button></header>
-        <div class="journey-diagram" aria-label="Current transfer">
-          <div id="journey-from" class="journey-node"></div>
-          <div class="journey-transfer"><strong id="journey-data"></strong><div class="journey-wire" aria-hidden="true"><i></i></div></div>
-          <div id="journey-to" class="journey-node"></div>
-        </div>
-        <div class="route-actions"><button id="journey-prev">Previous step</button><button id="journey-play" class="primary">Play journey</button><button id="journey-next">Next step</button></div>
-        <p id="journey-detail" aria-live="polite"></p>
-        <ol id="journey-steps" aria-label="Journey steps"></ol>
-      </section>
       <div id="drop" hidden>Drop folders to analyze them</div>
       <div class="controls"><button id="minus" aria-label="Zoom out">−</button><output id="zoom">100 %</output><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit to map</button></div>
     </div>
     <footer><span id="zoom-level"></span><output id="status" role="status">Ready to import</output><div class="legend"><span class="legend-flow">Documented flow</span><span>Declared dependency</span><span>Documentation hint</span></div></footer>
   </section>
-  <aside id="inspector" hidden aria-label="Project details"></aside>
+  <aside id="inspector" hidden aria-label="Details and sources">
+      <section id="journey" class="journey" hidden aria-labelledby="journey-title">
+        <header><div><h2 id="journey-title"></h2><p id="journey-source"></p></div><button id="journey-close">Close journey</button></header>
+        <p id="journey-transfer" aria-live="polite"></p>
+        <p id="journey-data"></p>
+        <div class="route-actions"><button id="journey-prev">Previous step</button><button id="journey-play" class="primary">Play journey</button><button id="journey-next">Next step</button></div>
+        <p id="journey-detail" aria-live="polite"></p>
+        <ol id="journey-steps" aria-label="Journey steps"></ol>
+      </section>
+    <div id="selection-details"></div>
+  </aside>
 </main>
 </body>
 </html>
