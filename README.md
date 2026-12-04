@@ -1,3 +1,6 @@
+<img width="2172" height="724" alt="atlas" src="https://github.com/user-attachments/assets/fdcb7c52-ed47-4c15-942c-98d9455ef43a" />
+
+
 # Atlas
 
 Atlas is a local explorer for software ecosystems. Drop a folder or a collection of repositories to explore projects, dependencies, and exchanges described in their documentation.
