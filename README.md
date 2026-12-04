@@ -19,20 +19,20 @@ Choose **Open an example** on a blank map to try the graph and an animated journ
 ## Features
 
 - **Project discovery** — Atlas detects Git roots and manifests inside a parent folder. It keeps internal packages grouped with their parent projects.
-- **Interactive map** — Move projects, isolate their neighbors, and zoom in to reveal components, dependencies, and sources.
+- **Knowledge map** — Browse projects, technologies, and concepts, with source references and excerpts. Move cards individually, lock the layout, or zoom in to explore.
 - **Source-backed relationships** — Select a link to see its direction, type, and supporting files.
 - **Animated journeys** — Follow exchanges described in supported Mermaid diagrams or explore a path between projects.
-- **Workspaces** — Keep separate maps, clear the active workspace, or export its data as JSON.
+- **Workspaces** — Keep separate maps, clear the active workspace, or export its data as JSON or SVG.
 
 ## Optional Codex analysis
 
-Codex can suggest journeys from prose documentation. This mode requires Python 3 and a signed-in Codex CLI.
+Codex can suggest journeys and classify concepts from selected source, configuration, and documentation files. This mode requires Python 3 and a signed-in Codex CLI.
 
 ```bash
 python3 serve.py --codex
 ```
 
-Open [Atlas on port 18766](http://127.0.0.1:18766/), choose **Analyze with Codex**, select documents, and confirm sending them. Atlas checks that the returned quotes appear in the selected documents before showing suggestions.
+Open [Atlas on port 18766](http://127.0.0.1:18766/), choose **Analyze with Codex**, select documents, and confirm sending them. Atlas checks that the returned quotes appear in the selected documents before showing suggestions. The optional local ZPM reader displays a copied memory’s schema, results, and available proof trees. See the [user guide](docs/usage.md).
 
 ## Documentation
 

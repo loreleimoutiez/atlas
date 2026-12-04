@@ -27,6 +27,9 @@ let selectedDetail = null;
 let view = { x: 0, y: 0, scale: 1 };
 let edges = connections(projects);
 let pointer;
+const touches = new Map();
+let pinch = null;
+let viewSaveTimer;
 let importing = false;
 let dragDepth = 0;
 let focus = false;
@@ -59,6 +62,8 @@ function action(label, run, className) {
 
 function save() {
   currentSpace().projects = projects;
+  currentSpace().camera = {...view};
+  currentSpace().selection = {project:selected,detail:selectedDetail && detailKey(selectedDetail)};
   try { localStorage.setItem(key,JSON.stringify(workspaceState)); }
   catch { $('status').textContent = 'Local storage is full. Export the map to save a copy.'; }
 }
@@ -78,6 +83,9 @@ function syncWorkspaceControls() {
 }
 
 function openWorkspace(id) {
+  clearTimeout(viewSaveTimer);
+  viewSaveTimer = undefined;
+  save();
   workspaceState.active = id;
   projects = currentSpace().projects;
   selected = null;
@@ -85,8 +93,7 @@ function openWorkspace(id) {
   focus = false;
   $('search').value = '';
   $('routes').open = false;
-  update();
-  fit();
+  restoreWorkspace();
 }
 
 $('workspaces').onchange = event => openWorkspace(event.target.value);
@@ -99,8 +106,9 @@ $('new-workspace').onclick = () => {
 };
 $('clear-workspace').onclick = () => {
   if (!window.confirm('Remove all projects and journeys from “'+currentSpace().name+'”?')) return;
-  currentSpace().projects = [];
+  projects = [];
   currentSpace().codexJourneys = [];
+  currentSpace().journeyPositions = {};
   openWorkspace(workspaceState.active);
 };
 
@@ -111,7 +119,12 @@ function applyView() {
   world.dataset.depth = depth;
   if (changed) drawEdges();
   $('zoom').value = Math.round(view.scale * 100) + ' %';
+  world.classList.toggle('positions-locked',Boolean(currentSpace().locked));
+  clearTimeout(viewSaveTimer);
+  viewSaveTimer = setTimeout(save,180);
   $('zoom-level').textContent = {overview:'Overview',structure:'Structure',details:'Details and sources'}[depth];
+  clearTimeout(viewSaveTimer);
+  viewSaveTimer = setTimeout(() => { viewSaveTimer = undefined; save(); },220);
 }
 
 function fit() {
@@ -133,6 +146,19 @@ function zoom(multiplier,x = canvas.clientWidth / 2,y = canvas.clientHeight / 2)
   view = {x:x-(x-view.x)*ratio,y:y-(y-view.y)*ratio,scale};
   applyView();
 }
+
+function restoreWorkspace() {
+  const {camera,selection} = currentSpace();
+  if (camera && [camera.x,camera.y,camera.scale].every(Number.isFinite) && camera.scale >= .12 && camera.scale <= 3) view = {...camera};
+  const project = projects.find(item => item.id === selection?.project);
+  selected = project?.id ?? null;
+  selectedDetail = project && projectDetails(project).find(detail => detailKey(detail) === selection.detail) || null;
+  update();
+  if (!camera || !projects.length) fit();
+  else applyView();
+}
+
+window.addEventListener('pagehide',() => { if (viewSaveTimer !== undefined) save(); });
 
 function visibleEdges() {
   return edges.filter(e => e.kind !== 'hint' || $('hypotheses').checked);
@@ -232,12 +258,16 @@ function transferNodes() {
     const cluster = projectsByName.length === 1 ? positionById.get(projectsByName[0].id) : null;
     const projectCard = cluster?.querySelector(world.dataset.depth === 'details' ? '.project-title' : '.project-orb');
     const ownerCluster = owner && positionById.get(owner.id);
-    const component = ownerCluster && [...ownerCluster.querySelectorAll('.detail-node')].find(card => card.dataset.component === label);
+    const component = ownerCluster && [...ownerCluster.querySelectorAll('.detail-node')].find(card =>
+      (guidedJourney.lesson ? card.dataset.label : card.dataset.component) === label);
     if (projectCard || component) return {label,card:projectCard ?? component};
     const base = owner ?? projects[0] ?? {x:0,y:0};
     const card = element('div',label,'journey-virtual');
-    card.style.left = (base.x+width/2+(index ? 105 : -105))+'px';
-    card.style.top = (base.y-155)+'px';
+    const key = JSON.stringify([guidedJourney.id,label]);
+    const placed = currentSpace().journeyPositions?.[key];
+    card.dataset.journeyKey = key;
+    card.style.left = (placed?.x ?? base.x+width/2+(index ? 105 : -105))+'px';
+    card.style.top = (placed?.y ?? base.y-155)+'px';
     $('journey-nodes').append(card);
     return {label,card};
   });
@@ -270,7 +300,7 @@ function drawGuidedTransfer() {
   group.append(line);
   if (!motionPreference.matches) {
     const dot = svgNode('circle',{r:5,class:'flow-dot'});
-    dot.append(svgNode('animateMotion',{path,dur:'1.4s',repeatCount:'indefinite'}));
+    dot.append(svgNode('animateMotion',{path,dur:(1.4/Number($('route-speed').value))+'s',repeatCount:'indefinite'}));
     group.append(dot);
   }
   group.dataset.centerX = midX;
@@ -343,6 +373,7 @@ function select(id) {
   selectedEdge = null;
   if (!id) focus = false;
   render();
+  save();
 }
 
 function reveal(project, detail = false) {
@@ -364,6 +395,10 @@ function projectColor(name) {
   return projectColors[index];
 }
 
+function detailKey(detail) {
+  return JSON.stringify([detail.kind,detail.technology ?? '',detail.label]);
+}
+
 function projectDetails(project) {
   const details = [];
   const components = new Map();
@@ -378,6 +413,23 @@ function projectDetails(project) {
     }
   }
   details.push(...components.values());
+  const combined = Object.assign(Object.create(null),project.knowledge);
+  for (const concept of project.codexKnowledge ?? []) {
+    const group = combined[concept.technology] ?? [];
+    const existing = group.find(item => item.label.toLowerCase() === concept.label.toLowerCase());
+    combined[concept.technology] = existing
+      ? group.map(item => item === existing ? {...item,sources:[...item.sources,...concept.sources]} : item)
+      : [...group,{label:concept.label,sources:concept.sources}];
+  }
+  for (const [technology, concepts] of Object.entries(combined)) {
+    if (!concepts.length) continue;
+    details.push({kind:'Technology',label:technology,note:`${concepts.length} indexed concepts`,relation:'uses'});
+    for (const concept of concepts) {
+      const first = concept.sources[0];
+      details.push({kind:'Concept',technology,label:concept.label, note:first.note, source:first.path,
+        examples:concept.sources, sources:concept.sources.slice(1).map(item => item.path),relation:'includes'});
+    }
+  }
   for (const summary of project.summaries) details.push({
     kind:'Documentation',label:summary.title,note:summary.path,source:summary.path,relation:'described in'
   });
@@ -395,11 +447,18 @@ function projectDetails(project) {
 function clusterDetails(cluster,project) {
   const allDetails = projectDetails(project);
   const transfers = guidedJourney?.steps[guidedIndex]?.slice(0,2) ?? [];
-  const isEndpoint = detail => detail.kind === 'Component' && transfers.includes(detail.label);
-  const isSelected = detail => selected === project.id && selectedDetail?.kind === detail.kind && selectedDetail?.label === detail.label;
+  const isEndpoint = detail => transfers.includes(detail.label) &&
+    (guidedJourney?.lesson ? ['Technology','Concept'].includes(detail.kind) : detail.kind === 'Component');
+  const isSelected = detail => selected === project.id && selectedDetail && detailKey(selectedDetail) === detailKey(detail);
+  const expanded = selected === project.id && (selectedDetail?.technology ??
+    (selectedDetail?.kind === 'Technology' ? selectedDetail.label : null));
   const required = allDetails.filter(detail => isSelected(detail) ||
     (project.id === guidedJourney?.projectId && isEndpoint(detail)));
-  const details = allDetails.slice(0,8);
+  const technologies = allDetails.filter(detail => detail.kind === 'Technology');
+  const top = [...technologies.slice(0,3),...allDetails.filter(detail => !['Technology','Concept'].includes(detail.kind))];
+  const details = expanded
+    ? [...technologies.filter(detail => detail.label === expanded),...allDetails.filter(detail => detail.technology === expanded).slice(0,7)]
+    : top.slice(0,8);
   for (const detail of required) {
     if (details.includes(detail)) continue;
     const slot = details.findLastIndex(candidate => !required.includes(candidate));
@@ -414,19 +473,27 @@ function clusterDetails(cluster,project) {
   cluster.append(halo);
   const links = svgNode('svg',{class:'detail-links','aria-hidden':'true'});
   cluster.append(links);
+  let technologyPosition = null;
   details.forEach((detail,index) => {
     const angle = -Math.PI/2 + Math.PI*2*index/details.length;
     const dx = radius*Math.cos(angle);
     const dy = radius*Math.sin(angle);
-    const x = width/2+dx;
-    const y = height/2+dy;
-    const line = svgNode('line',{x1:width/2,y1:height/2,x2:x,y2:y});
-    const label = svgNode('text',{x:width/2+dx*.53,y:height/2+dy*.53-5,'text-anchor':'middle'});
+    const key = detailKey(detail);
+    const saved = project.detailPositions?.[key];
+    const x = saved?.x ?? width/2+dx;
+    const y = saved?.y ?? height/2+dy;
+    const parent = detail.kind === 'Concept' && technologyPosition || {x:width/2,y:height/2};
+    if (detail.kind === 'Technology' && expanded === detail.label) technologyPosition = {x,y};
+    const line = svgNode('line',{x1:parent.x,y1:parent.y,x2:x,y2:y});
+    const label = svgNode('text',{x:(parent.x+x)/2,y:(parent.y+y)/2-5,'text-anchor':'middle'});
     label.textContent = detail.relation;
+    line.dataset.detail = key;
     links.append(line,label);
     const card = action(undefined,() => openDetail(project,detail),'detail-node');
+    card.dataset.detailKey = key;
+    card.dataset.label = detail.label;
     card.dataset.component = detail.kind === 'Component' ? detail.label : '';
-    card.classList.toggle('detail-selected',isSelected(detail));
+    card.classList.toggle('detail-selected',Boolean(isSelected(detail)));
     if (isSelected(detail)) card.setAttribute('aria-current','true');
     card.style.left = x+'px';
     card.style.top = y+'px';
@@ -455,7 +522,39 @@ function inspector() {
   if (selectedDetail) {
     const detail = selectedDetail;
     panel.append(action('Back to project',() => select(project.id)),element('p',project.name+' / '+detail.kind),element('h2',detail.label),element('p',detail.note));
-    for (const source of [detail.source,...(detail.sources ?? [])].filter(Boolean)) {
+    if (detail.kind === 'Technology') {
+      const list = element('ul');
+      for (const concept of projectDetails(project).filter(item => item.technology === detail.label)) {
+        const row = element('li');
+        row.append(action(concept.label,() => openDetail(project,concept)));
+        list.append(row);
+      }
+      panel.append(list);
+    }
+    if (detail.technology) {
+      const technology = projectDetails(project).find(item => item.kind === 'Technology' && item.label === detail.technology);
+      if (technology) panel.append(action('Back to '+technology.label,() => openDetail(project,technology)));
+    }
+    for (const example of detail.examples ?? []) {
+      const section = element('article',undefined,'concept-evidence');
+      section.append(element('code',example.path,'source-path'),element('p',example.note));
+      if (example.code) {
+        const code = element('pre');
+        code.append(element('code',example.code));
+        section.append(code);
+      }
+      panel.append(section);
+    }
+    if (detail.examples?.length > 1) {
+      const statements = detail.examples.map(example => example.note);
+      const statusDiffers = statements.some(note => /\b(?:deprecated|removed|unsupported|no longer)\b/i.test(note)) &&
+        statements.some(note => /\b(?:enabled|supported|available|recommended)\b/i.test(note) &&
+          !/\b(?:deprecated|removed|unsupported|no longer|not)\b/i.test(note));
+      panel.append(element('p',statusDiffers
+        ? 'The sources use different status language. Check their scope or version before drawing a conclusion.'
+        : 'Compare the cited sources for differences in scope, version, or implementation.'));
+    }
+    for (const source of detail.examples ? [] : [detail.source,...(detail.sources ?? [])].filter(Boolean)) {
       panel.append(element('code',source,'source-path'));
     }
     const related = journeys.filter(journey => journey.projectId === project.id &&
@@ -472,6 +571,17 @@ function inspector() {
   panel.append(element('p',project.ids.join(' · ') || 'Folder'));
   for (const {title,path} of project.summaries) {
     panel.append(element('p',title),element('small',path));
+  }
+  const technologyList = projectDetails(project).filter(detail => detail.kind === 'Technology');
+  if (technologyList.length) {
+    panel.append(element('h3','Technologies'));
+    const list = element('ul');
+    for (const detail of technologyList) {
+      const row = element('li');
+      row.append(action(detail.label,() => openDetail(project,detail)));
+      list.append(row);
+    }
+    panel.append(list);
   }
   if (projectDetails(project).length) panel.append(action('Center and explore',() => reveal(project,true)));
   panel.append(element('h3','Connections'));
@@ -502,12 +612,18 @@ function render() {
   $('nodes').replaceChildren();
   $('project-count').textContent = projects.length;
   $('empty').hidden = Boolean(projects.length || guidedJourney);
-  $('export').disabled = !projects.length;
+  $('export').disabled = !projects.length && !journeys.length;
+  for (const id of ['export-svg','export-view']) $(id).disabled = !projects.length && !guidedJourney;
+  const locked = Boolean(currentSpace().locked);
+  $('lock-layout').textContent = locked ? 'Unlock positions' : 'Lock positions';
+  $('lock-layout').setAttribute('aria-pressed',String(locked));
+  $('layout').disabled = locked;
+  world.classList.toggle('positions-locked',locked);
   $('sample').hidden = Boolean(projects.length);
   const neighbors = focus ? neighborhood() : null;
   $('focus').disabled = !selected;
   $('focus').setAttribute('aria-pressed',String(focus));
-  $('explore').hidden = !projects.length && !journeys.length && $('analyze-codex').hidden;
+  $('explore').hidden = !projects.length && !journeys.length && $('codex-panel').hidden && $('zpm-open').hidden;
   for (const project of projects) {
     const matches = !query || searchMatches.some(match => match.project === project);
     if (!query) {
@@ -586,7 +702,7 @@ async function ingest(groups) {
   }
   update();
   fit();
-  if (analyzed.every(p => !p.files)) $('status').value = 'No supported manifests or documents found in the folders you added.';
+  if (analyzed.every(p => !p.files)) $('status').value = 'No supported manifests, code, or documents found in the folders you added.';
 }
 
 async function runImport(read) {
@@ -671,14 +787,54 @@ canvas.addEventListener('drop',event => {
   });
 });
 
+function touchPoint(event) {
+  const box = canvas.getBoundingClientRect();
+  return {x:event.clientX-box.left,y:event.clientY-box.top};
+}
+
+function pinchGeometry() {
+  const [a,b] = [...touches.values()];
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)};
+}
+
 canvas.addEventListener('pointerdown',event => {
-  if (event.button !== 0 || pointer || event.target.closest('.controls,.empty,.edge,.journey,.detail-node')) return;
-  const card = event.target.closest('.node');
-  const project = card && projects.find(p => p.id === card.dataset.id);
-  pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,project,card,moved:false,
-    startX:project ? project.x : view.x,startY:project ? project.y : view.y};
+  if (event.button !== 0 || event.target.closest('.controls,.empty,.edge')) return;
+  if (event.pointerType === 'touch') {
+    touches.set(event.pointerId,touchPoint(event));
+    if (touches.size >= 2) {
+      pinch = pinchGeometry();
+      pointer = null;
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
+  }
+  if (pointer) return;
+  const card = event.target.closest('.node,.detail-node,.journey-virtual');
+  const virtual = card?.classList.contains('journey-virtual');
+  const cluster = card?.closest('.project-cluster');
+  const project = cluster && projects.find(p => p.id === cluster.querySelector('.node').dataset.id);
+  const satellite = card?.classList.contains('detail-node');
+  if ((satellite || virtual) && currentSpace().locked) return;
+  pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,
+    project:currentSpace().locked ? null : project, card, cluster, satellite, virtual, moved:false,
+    startX: satellite || virtual ? card.offsetLeft : project && !currentSpace().locked ? project.x : view.x,
+    startY: satellite || virtual ? card.offsetTop : project && !currentSpace().locked ? project.y : view.y};
 });
 canvas.addEventListener('pointermove',event => {
+  if (touches.has(event.pointerId)) {
+    touches.set(event.pointerId,touchPoint(event));
+    if (pinch && touches.size >= 2) {
+      const next = pinchGeometry();
+      if (pinch.distance > 0) {
+        zoom(next.distance/pinch.distance,pinch.x,pinch.y);
+        view.x += next.x-pinch.x;
+        view.y += next.y-pinch.y;
+        applyView();
+      }
+      pinch = next;
+      return;
+    }
+  }
   if (!pointer || pointer.id !== event.pointerId) return;
   const dx = event.clientX-pointer.x;
   const dy = event.clientY-pointer.y;
@@ -686,10 +842,23 @@ canvas.addEventListener('pointermove',event => {
   if (!pointer.moved) canvas.setPointerCapture(event.pointerId);
   pointer.moved = true;
   canvas.classList.add('panning');
-  if (pointer.project) {
-    pointer.project.x = pointer.startX + dx/view.scale;
-    pointer.project.y = pointer.startY + dy/view.scale;
-    position(pointer.card.closest('.project-cluster'),pointer.project);
+  if (pointer.project || pointer.virtual) {
+    const x = pointer.startX+dx/view.scale;
+    const y = pointer.startY+dy/view.scale;
+    if (pointer.virtual) {
+      (currentSpace().journeyPositions ??= {})[pointer.card.dataset.journeyKey] = {x,y};
+    } else if (pointer.satellite) {
+      const key = pointer.card.dataset.detailKey;
+      (pointer.project.detailPositions ??= {})[key] = {x,y};
+      pointer.card.style.left = x+'px';
+      pointer.card.style.top = y+'px';
+      const edge = [...pointer.cluster.querySelectorAll('.detail-links line')].find(line => line.dataset.detail === key);
+      edge?.setAttribute('x2',x);
+      edge?.setAttribute('y2',y);
+    } else {
+      Object.assign(pointer.project,{x,y});
+      position(pointer.cluster,pointer.project);
+    }
     drawEdges();
   } else {
     view.x = pointer.startX+dx;
@@ -698,9 +867,13 @@ canvas.addEventListener('pointermove',event => {
   }
 });
 function finishPointer(event) {
+  touches.delete(event.pointerId);
+  if (touches.size < 2) pinch = null;
   if (!pointer || pointer.id !== event.pointerId) return;
-  if (pointer.project && pointer.moved) save();
-  if (!pointer.project && !pointer.moved && event.type === 'pointerup') select(null);
+  if (pointer.moved) {
+    save();
+    if (pointer.satellite) render();
+  } else if (!pointer.card && event.type === 'pointerup') select(null);
   pointer = null;
   canvas.classList.remove('panning');
 }
@@ -734,6 +907,23 @@ $('search').addEventListener('keydown',event => {
 });
 $('hypotheses').onchange = update;
 $('focus').onclick = () => { focus = !focus; render(); };
+$('lock-layout').onclick = () => {
+  currentSpace().locked = !currentSpace().locked;
+  render();
+  save();
+};
+$('fullscreen').hidden = !document.fullscreenEnabled;
+$('fullscreen').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.querySelector('.workspace').requestFullscreen();
+  } catch {
+    $('status').value = 'Full screen is unavailable in this browser.';
+  }
+};
+document.addEventListener('fullscreenchange',() => {
+  $('fullscreen').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+});
 $('layout').onclick = () => {
   const positions = arrangeGraph(projects,visibleEdges());
   for (const project of projects) Object.assign(project,positions.get(project.id));
@@ -754,21 +944,51 @@ function syncRoutes() {
     if (projects.some(project => project.id === previous)) select.value = previous;
     else if (id === 'route-end' && projects.length > 1) select.selectedIndex = 1;
   }
-  journeys = [...(currentSpace().codexJourneys ?? []),...projectJourneys(projects)];
+  const lessons = projects.flatMap(project => {
+    const details = projectDetails(project);
+    return details.filter(item => item.kind === 'Technology').slice(0,8).flatMap(technology => {
+      const concepts = details.filter(item => item.technology === technology.label && item.examples?.length);
+      if (!concepts.length) return [];
+      return [{
+        id:JSON.stringify([project.id,'lesson',technology.label]),projectId:project.id,lesson:true,
+        title:project.name+' · Learn '+technology.label,source:project.location ?? project.name,
+        steps:concepts.slice(0,8).map(concept => {
+          const example = concept.examples[0];
+          return [technology.label,concept.label,'Explore the concept',example.note,example.path,example.code];
+        })
+      }];
+    });
+  });
+  journeys = [...(currentSpace().codexJourneys ?? []),...projectJourneys(projects),...lessons];
+  const codexProject = $('codex-project');
+  const priorCodexProject = codexProject.value;
+  codexProject.replaceChildren(...projects.map(project => new Option(project.name,project.id)),new Option('Journeys only',''));
+  if (projects.some(project => project.id === priorCodexProject)) codexProject.value = priorCodexProject;
+  else if (selected) codexProject.value = selected;
+  const filter = $('route-project');
+  const priorProject = filter.value;
+  filter.replaceChildren(new Option('All projects',''),...projects.map(project => new Option(project.name,project.id)));
+  filter.value = projects.some(project => project.id === priorProject) ? priorProject : '';
+  syncJourneyChoices();
+}
+
+function syncJourneyChoices() {
+  const project = $('route-project').value;
   const picker = $('guided-route');
   const previous = picker.value;
-  const options = journeys.map(journey => {
+  const options = journeys.filter(journey => !project || journey.projectId === project).map(journey => {
     const option = element('option',journey.title);
     option.value = journey.id;
     return option;
   });
-  if (projects.length > 1 || !options.length) {
+  if (projects.length > 1) {
     const custom = element('option','Between two projects');
     custom.value = '';
     options.push(custom);
   }
   picker.replaceChildren(...options);
-  if (journeys.some(journey => journey.id === previous)) picker.value = previous;
+  if (options.some(option => option.value === previous)) picker.value = previous;
+  for (const button of ['route-play','route-step','route-prev']) $(button).disabled = !options.length;
   $('route-endpoints').hidden = Boolean(picker.value);
   $('routes').hidden = projects.length < 2 && !journeys.length;
 
@@ -802,12 +1022,18 @@ function showJourney(journey,index) {
   $('inspector').classList.add('has-journey');
   if (opening) $('routes').open = false;
   $('journey-title').textContent = journey.title;
-  $('journey-source').textContent = (journey.inferred ? 'Codex suggestion · ' : 'Documented journey · ')+journey.source;
+  $('journey-source').textContent = (journey.lesson ? 'Learning path · ' : journey.inferred ? 'Codex suggestion · ' : 'Documented journey · ')+journey.source;
   $('journey-transfer').textContent = `Step ${index+1} of ${journey.steps.length} · ${from} → ${to}`;
   $('journey-data').textContent = data;
   $('journey-detail').replaceChildren();
   if (detail) $('journey-detail').append(element('span',detail));
   if (evidence) $('journey-detail').append(element('small',evidence));
+  const snippet = journey.steps[index][5];
+  if (snippet) {
+    const example = element('pre');
+    example.append(element('code',snippet));
+    $('journey-detail').append(example);
+  }
   $('route-status').value = `Step ${index+1}/${journey.steps.length} · ${data}`;
   $('journey-steps').replaceChildren(...journey.steps.map(([sender,receiver,payload],step) => {
     const item = element('li');
@@ -863,7 +1089,7 @@ function stepRoute(automatic,direction = 1) {
 function scheduleRoute(automatic,index,count) {
   if (automatic && index+1 < count) {
     playbackLabel('Pause');
-    routeTimer = setTimeout(() => stepRoute(true),3000);
+    routeTimer = setTimeout(() => stepRoute(true),3000/Number($('route-speed').value));
   } else {
     routeTimer = undefined;
     playbackLabel('Play journey');
@@ -900,6 +1126,18 @@ $('journey-close').onclick = () => {
 };
 function resetRouteView() { clearRoute(); selectedEdge = null; render(); }
 $('route-stop').onclick = resetRouteView;
+$('route-project').onchange = () => {
+  syncJourneyChoices();
+  resetRouteView();
+  if ($('route-start').value !== $('route-project').value && $('route-project').value) $('route-start').value = $('route-project').value;
+};
+$('route-speed').onchange = () => {
+  if (routeTimer !== undefined) {
+    clearTimeout(routeTimer);
+    routeTimer = setTimeout(() => stepRoute(true),3000/Number($('route-speed').value));
+  }
+  drawEdges();
+};
 $('route-start').onchange = resetRouteView;
 $('route-end').onchange = resetRouteView;
 $('minus').onclick = () => zoom(1/1.2);
@@ -909,22 +1147,121 @@ $('sample').onclick = () => runImport(async () => {
   const file = (path,content) => ({path,file:new File([content],path)});
   return [
     {name:'orbit-ui',files:[file('package.json','{"name":"@orbit/ui","dependencies":{"@orbit/core":"workspace:*"}}')]},
-    {name:'orbit-core',files:[file('package.json','{"name":"@orbit/core"}'),file('README.md','# Orbit Core\n[Guide](../orbit-docs/README.md)\n\n```mermaid\nflowchart LR\nui[orbit-ui] -->|Generation request| core[orbit-core]\ncore -->|Generated documentation| docs[orbit-docs]\n```')]},
+    {name:'orbit-core',files:[file('package.json','{"name":"@orbit/core"}'),file('src/generate.ts','// Builds documentation from a generation request.\nexport function generateDocs(request: {title: string}) {\n  return {markdown: "# " + request.title};\n}'),file('README.md','# Orbit Core\n[Guide](../orbit-docs/README.md)\n\n```mermaid\nflowchart LR\nui[orbit-ui] -->|Generation request| core[orbit-core]\ncore -->|Generated documentation| docs[orbit-docs]\n```')]},
     {name:'orbit-docs',files:[file('README.md','# Orbit guide')]}
   ];
 });
-$('export').onclick = () => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify({version:1,workspace:currentSpace().name,projects,edges,journeys},null,2)],{type:'application/json'}));
+function downloadFile(filename,type,content) {
+  const url = URL.createObjectURL(new Blob([content],{type}));
   const link = element('a');
   link.href = url;
-  link.download = 'atlas.json';
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url),1000);
-};
-if (location.protocol === 'http:') {
+  $('export-menu').open = false;
+}
+
+function exportMap(full) {
+  const depth = world.dataset.depth;
+  const focused = focus;
+  if (full) {
+    focus = false;
+    world.dataset.depth = 'details';
+    drawEdges();
+  }
+  try {
+    const origin = world.getBoundingClientRect();
+    const camera = canvas.getBoundingClientRect();
+    const drawing = svgNode('svg',{xmlns:svg.namespaceURI,role:'img','aria-label':'Atlas project map'});
+    drawing.append(svgNode('title',{}));
+    drawing.firstChild.textContent = currentSpace().name;
+    const coords = rect => [(rect.left-origin.left)/view.scale,(rect.top-origin.top)/view.scale,rect.width/view.scale,rect.height/view.scale];
+    const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden';
+    const cards = [...world.querySelectorAll('.project-orb,.project-title,.detail-node,.journey-virtual')].filter(visible);
+    const geometry = cards.map(card => coords(card.getBoundingClientRect()));
+    const left = full && geometry.length ? Math.min(...geometry.map(([x]) => x))-35 : (camera.left-origin.left)/view.scale;
+    const top = full && geometry.length ? Math.min(...geometry.map(([,y]) => y))-35 : (camera.top-origin.top)/view.scale;
+    let w = full && geometry.length ? Math.max(...geometry.map(([x,,width]) => x+width))-left+35 : camera.width/view.scale;
+    let h = full && geometry.length ? Math.max(...geometry.map(([,y,,height]) => y+height))-top+35 : camera.height/view.scale;
+    const background = svgNode('rect',{x:left,y:top,fill:'#080a10'});
+    drawing.append(background,svg.querySelector('defs').cloneNode(true));
+    for (const halo of world.querySelectorAll('.project-halo')) {
+      const [x,y,width,height] = coords(halo.getBoundingClientRect());
+      const hue = getComputedStyle(halo).getPropertyValue('--cluster-color').trim();
+      drawing.append(svgNode('ellipse',{cx:x+width/2,cy:y+height/2,rx:width/2,ry:height/2,fill:hue,'fill-opacity':'.05',stroke:hue,'stroke-opacity':'.35'}));
+    }
+    const addText = (value,x,y,size,color) => {
+      const text = svgNode('text',{x,y,fill:color,'text-anchor':'middle','font-size':size,'font-family':'system-ui, sans-serif'});
+      text.textContent = value;
+      drawing.append(text);
+    };
+    for (const node of world.querySelectorAll('.edge-line,#journey-lines path')) {
+      const path = svgNode('path',{d:node.getAttribute('d'),fill:'none',stroke:getComputedStyle(node).stroke,'stroke-width':getComputedStyle(node).strokeWidth,'marker-end':node.getAttribute('marker-end')});
+      const dash = getComputedStyle(node).strokeDasharray;
+      if (dash !== 'none') path.setAttribute('stroke-dasharray',dash);
+      drawing.append(path);
+    }
+    for (const node of world.querySelectorAll('.edge-label')) {
+      if (visible(node)) addText(node.textContent,node.getAttribute('x'),node.getAttribute('y'),12,'#d4ff24');
+    }
+    for (const link of world.querySelectorAll('.detail-links line')) {
+      if (!visible(link.closest('.detail-links'))) continue;
+      const cluster = link.closest('.project-cluster');
+      const [x,y] = coords(cluster.getBoundingClientRect());
+      drawing.append(svgNode('line',{x1:x+Number(link.getAttribute('x1')),y1:y+Number(link.getAttribute('y1')),x2:x+Number(link.getAttribute('x2')),y2:y+Number(link.getAttribute('y2')),stroke:getComputedStyle(link).stroke,'stroke-dasharray':'3 4','stroke-opacity':'.6'}));
+    }
+    cards.forEach((card,index) => {
+      const [x,y,width,height] = geometry[index];
+      const hue = getComputedStyle(card).getPropertyValue('--cluster-color').trim() || '#d4ff24';
+      if (card.classList.contains('project-orb')) {
+        drawing.append(svgNode('circle',{cx:x+width/2,cy:y+height/2,r:width/2,fill:'#192637',stroke:hue,'stroke-width':2}));
+        return;
+      }
+      if (full || !card.classList.contains('project-title')) {
+        drawing.append(svgNode('rect',{x,y,width,height,rx:5,fill:'#182132',stroke:hue}));
+      }
+      const label = card.querySelector('strong')?.textContent ?? card.textContent;
+      addText(label.length > 23 ? label.slice(0,22)+'…' : label,x+width/2,y+height/2+4,card.classList.contains('project-title') ? 13 : 10,'#fafafa');
+    });
+    if (full) {
+      const inventory = projects.flatMap(project => projectDetails(project)
+        .filter(detail => detail.kind === 'Concept').map(detail => ({project,detail})));
+      if (inventory.length) {
+        w = Math.max(w,650);
+        const columns = Math.max(2,Math.floor(w/325));
+        const cell = w/columns;
+        addText('Knowledge cards',left+w/2,top+h+24,18,'#d4ff24');
+        inventory.forEach(({project,detail},index) => {
+          const x = left+(index%columns)*cell+cell/2;
+          const y = top+h+45+Math.floor(index/columns)*57;
+          drawing.append(svgNode('rect',{x:x-cell/2+8,y,width:cell-16,height:49,rx:5,fill:'#182132',stroke:projectColor(project.name)}));
+          addText((project.name+' / '+detail.technology+' / '+detail.label).slice(0,49),x,y+18,11,'#fafafa');
+          addText(detail.source?.slice(0,55) ?? '',x,y+35,10,'#b3b5bb');
+        });
+        h += 50+Math.ceil(inventory.length/columns)*57;
+      }
+    }
+    drawing.setAttribute('viewBox',`${left} ${top} ${w} ${h}`);
+    drawing.setAttribute('width',Math.ceil(full ? w : camera.width));
+    drawing.setAttribute('height',Math.ceil(full ? h : camera.height));
+    background.setAttribute('width',w);
+    background.setAttribute('height',h);
+    downloadFile(full ? 'atlas-map.svg' : 'atlas-view.svg','image/svg+xml',new XMLSerializer().serializeToString(drawing));
+  } finally {
+    focus = focused;
+    world.dataset.depth = depth;
+    drawEdges();
+  }
+}
+
+$('export').onclick = () => downloadFile('atlas.json','application/json',JSON.stringify({version:1,workspace:currentSpace().name,projects,edges,journeys},null,2));
+$('export-svg').onclick = () => exportMap(true);
+$('export-view').onclick = () => exportMap(false);
+if (location.protocol === 'http:' && location.hostname === '127.0.0.1') {
   fetch('/codex-status').then(response => response.ok ? response.json() : null).then(status => {
-    if (!status?.enabled) return;
-    $('analyze-codex').hidden = false;
+    if (!status) return;
+    $('codex-panel').hidden = !status.enabled;
+    configureZpm(status.zpm ?? []);
     render();
   }).catch(() => {});
 }
@@ -938,8 +1275,9 @@ $('codex-documents').onchange = async event => {
     $('status').value = 'Select up to 12 documents, with a combined size of 150 KB or less.';
     return;
   }
-  if (!window.confirm('Send these documents to Codex to infer data flows?\n\n'+files.map(file => file.name).join('\n'))) return;
+  if (!window.confirm('Send these files to Codex to suggest concepts and data flows?\n\n'+files.map(file => file.name).join('\n'))) return;
   const workspace = currentSpace();
+  const projectId = $('codex-project').value;
   $('analyze-codex').disabled = true;
   $('status').value = 'Codex is analyzing the documents…';
   try {
@@ -947,20 +1285,109 @@ $('codex-documents').onchange = async event => {
     const response = await fetch('/codex-journeys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(documents)});
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
-    workspace.codexJourneys = [...result.journeys.map(journey => ({...journey,id:crypto.randomUUID(),inferred:true})),...(workspace.codexJourneys ?? [])].slice(0,30);
+    const project = workspace.projects.find(item => item.id === projectId);
+    if (project) project.codexKnowledge = [...result.concepts,...(project.codexKnowledge ?? [])].slice(0,60);
+    workspace.codexJourneys = [...result.journeys.map(journey => ({...journey,id:crypto.randomUUID(),projectId:project?.id,inferred:true})),...(workspace.codexJourneys ?? [])].slice(0,30);
     if (workspace === currentSpace()) {
       update();
       if (result.journeys.length) {
+        $('route-project').value = project?.id ?? '';
+        syncJourneyChoices();
         $('guided-route').value = workspace.codexJourneys[0].id;
         $('route-endpoints').hidden = true;
         $('routes').open = true;
       }
-      $('status').value = result.journeys.length ? `${result.journeys.length} journeys suggested by Codex` : 'Codex found no journeys with enough supporting evidence.';
+      const found = project ? result.concepts.length : 0;
+      $('status').value = `Codex · ${found} sourced concepts · ${result.journeys.length} journeys`;
     } else save();
   } catch (error) {
     $('status').value = error.message || 'Could not analyze the documents.';
   } finally { $('analyze-codex').disabled = false; }
 };
 
-update();
-fit();
+function configureZpm(config) {
+  $('zpm-open').hidden = !config.length;
+  if (!config.length) return;
+  const dialog = $('zpm-dialog');
+  const projectPicker = $('zpm-project');
+  const memoryPicker = $('zpm-memory');
+  const predicatePicker = $('zpm-predicate');
+  const schemaButton = $('zpm-schema');
+  const queryButton = $('zpm-query');
+  const output = $('zpm-results');
+  let busy = false;
+  const clearResults = () => {
+    predicatePicker.replaceChildren();
+    predicatePicker.disabled = true;
+    queryButton.disabled = true;
+    output.replaceChildren();
+    $('zpm-status').textContent = 'Read the schema of a temporary copy to choose a fact predicate.';
+  };
+  const setMemories = () => {
+    const project = config.find(item => item.id === projectPicker.value);
+    memoryPicker.replaceChildren(...project.memories.map(name => new Option(name,name)));
+    clearResults();
+  };
+  projectPicker.replaceChildren(...config.map(item => new Option(item.name,item.id)));
+  projectPicker.onchange = setMemories;
+  memoryPicker.onchange = clearResults;
+  setMemories();
+  $('zpm-open').onclick = () => dialog.showModal();
+  function showJson(label,value,open = false) {
+    const disclosure = element('details');
+    disclosure.open = open;
+    disclosure.append(element('summary',label),element('pre',JSON.stringify(value,null,2)));
+    output.append(disclosure);
+  }
+  function proofTree(proof,depth = 0) {
+    if (!proof || typeof proof !== 'object' || depth > 4) return null;
+    const label = proof.goal ?? proof.fact ?? proof.query;
+    if (!label || typeof label !== 'string') return null;
+    const item = element('li',label+(typeof proof.proven === 'boolean' ? (proof.proven ? ' · proven' : ' · unproven') : ''));
+    const children = (Array.isArray(proof.children) ? proof.children : []).slice(0,25).map(child => proofTree(child,depth+1)).filter(Boolean);
+    if (children.length) {
+      const list = element('ul');
+      list.append(...children);
+      item.append(list);
+    }
+    return item;
+  }
+  async function read(predicate = '') {
+    if (busy) return;
+    busy = true;
+    for (const control of [projectPicker,memoryPicker,schemaButton,predicatePicker,queryButton]) control.disabled = true;
+    $('zpm-status').textContent = 'Reading a temporary ZPM copy…';
+    try {
+      const response = await fetch('/zpm-memory',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({project:projectPicker.value,memory:memoryPicker.value,predicate})});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      predicatePicker.replaceChildren(...result.queries.map(item => new Option(item,item)));
+      if (predicate) predicatePicker.value = predicate;
+      output.replaceChildren();
+      $('zpm-status').textContent = result.project+' / '+result.memory+' · Read from a temporary copy';
+      if (result.solutions) {
+        output.append(element('h3',result.goal),element('p',result.solutions.length+' solutions'+(result.possiblyTruncated ? ' · results may be limited' : '')));
+        showJson('Bindings',result.solutions,true);
+        const root = proofTree(result.proof);
+        if (root) {
+          const tree = element('ul');
+          tree.append(root);
+          output.append(element('h3','Proof tree'),tree);
+        } else if (result.proof) showJson('Proof',result.proof);
+        else if (result.proofError) output.append(element('p',result.proofError));
+      }
+      showJson('Knowledge schema',result.schema,!predicate);
+    } catch (error) {
+      $('zpm-status').textContent = error.message || 'ZPM request failed.';
+    } finally {
+      busy = false;
+      for (const control of [projectPicker,memoryPicker,schemaButton]) control.disabled = false;
+      predicatePicker.disabled = queryButton.disabled = !predicatePicker.options.length;
+    }
+  }
+  schemaButton.onclick = () => read();
+  queryButton.onclick = () => read(predicatePicker.value);
+}
+
+restoreWorkspace();

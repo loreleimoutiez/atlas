@@ -170,3 +170,27 @@ footer{padding:10px 16px;display:flex;justify-content:space-between;gap:8px;flex
 #edges .edge-label{display:none}
 #edges .edge.active .edge-label,[data-depth=details] #edges .edge-label{display:block}
 #zoom-level{color:var(--lime)}
+
+#export-menu{position:relative}
+#export-menu summary{cursor:pointer;padding:7px 10px;border:1px solid var(--line);border-radius:8px}
+#export-menu>div{position:absolute;z-index:5;right:0;top:calc(100% + 6px);display:grid;min-width:170px;gap:4px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+#export-menu button{text-align:left}
+.workspace:fullscreen{background:var(--bg)}
+.positions-locked .node,.positions-locked .detail-node{cursor:pointer}
+.speed-label{display:block;color:var(--muted);margin:12px 0}
+.speed-label select{margin-left:4px;padding:4px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:5px}
+.concept-evidence{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+#inspector pre{padding:9px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:6px;background:#141720}
+
+#codex-panel{position:relative}
+#codex-panel summary{cursor:pointer;padding:8px 12px;border:1px solid var(--line);border-radius:8px}
+#zpm-dialog{width:min(720px,calc(100% - 24px));max-height:88dvh;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+#zpm-dialog::backdrop{background:#0009}
+#zpm-dialog header,.zpm-fields{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#zpm-dialog h2{margin:0}
+.zpm-fields{justify-content:flex-start;margin:14px 0}
+.zpm-fields select{max-width:180px;padding:4px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:5px}
+#zpm-results details{margin:10px 0}
+#zpm-results pre{max-height:290px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;background:var(--bg);border-radius:8px}
+.journey-virtual{pointer-events:auto;cursor:grab}
+.positions-locked .journey-virtual{cursor:default}

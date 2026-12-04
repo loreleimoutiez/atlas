@@ -11,7 +11,11 @@
 <body>
 <header class="top">
   <div class="brand"><img class="mark" src="assets/atlas-icon.svg?v=4" alt="" width="34" height="34"><strong>atlas</strong></div>
-  <div class="actions"><button id="export" disabled>Export</button><button id="import" class="primary">＋ Add a folder</button><input id="files" type="file" webkitdirectory multiple hidden></div>
+  <div class="actions"><details id="export-menu"><summary>Export</summary><div>
+      <button id="export" disabled>Workspace JSON</button>
+      <button id="export-svg" disabled>Full map SVG</button>
+      <button id="export-view" disabled>Visible map SVG</button>
+    </div></details><button id="import" class="primary">＋ Add a folder</button><input id="files" type="file" webkitdirectory multiple hidden></div>
 </header>
 <main>
   <aside class="rail" aria-label="Projects">
@@ -30,12 +34,21 @@
     <div class="bar"><h1>Project map</h1><label><input id="hypotheses" type="checkbox" checked> Documentation hints</label></div>
     <div class="explore" id="explore" hidden>
       <button id="layout">Arrange by connections</button>
+      <button id="lock-layout" aria-pressed="false">Lock positions</button>
       <button id="focus" aria-pressed="false" disabled>Isolate neighbors</button>
-      <button id="analyze-codex" hidden>Analyze with Codex</button>
-      <input id="codex-documents" type="file" accept=".md,.txt,.mmd" multiple hidden>
+      <details id="codex-panel" hidden>
+        <summary>Analyze with Codex</summary>
+        <div class="route-panel">
+          <label>Project <select id="codex-project"></select></label>
+          <button id="analyze-codex">Choose source files</button>
+          <input id="codex-documents" type="file" accept=".md,.txt,.mmd,.json,.yaml,.yml,.toml,.go,.rs,.zig,.js,.mjs,.ts,.py,.pl" multiple hidden>
+        </div>
+      </details>
+      <button id="zpm-open" hidden>ZPM memory</button>
       <details id="routes">
         <summary>Journeys</summary>
         <div class="route-panel">
+          <label>Project <select id="route-project"></select></label>
           <label for="guided-route">Journeys <select id="guided-route"></select></label>
           <div id="route-endpoints">
             <label>From <select id="route-start"></select></label>
@@ -55,7 +68,7 @@
         <button id="empty-import" class="primary">Choose a folder</button>
       </div>
       <div id="drop" hidden>Drop folders to analyze them</div>
-      <div class="controls"><button id="minus" aria-label="Zoom out">−</button><output id="zoom">100 %</output><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit to map</button></div>
+      <div class="controls"><button id="minus" aria-label="Zoom out">−</button><output id="zoom">100 %</output><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit to map</button><button id="fullscreen">Full screen</button></div>
     </div>
     <footer><span id="zoom-level"></span><output id="status" role="status">Ready to import</output><div class="legend"><span class="legend-flow">Documented flow</span><span>Declared dependency</span><span>Documentation hint</span></div></footer>
   </section>
@@ -65,11 +78,24 @@
         <p id="journey-transfer" aria-live="polite"></p>
         <p id="journey-data"></p>
         <div class="route-actions"><button id="journey-prev">Previous step</button><button id="journey-play" class="primary">Play journey</button><button id="journey-next">Next step</button></div>
+        <label class="speed-label">Speed <select id="route-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
         <p id="journey-detail" aria-live="polite"></p>
         <ol id="journey-steps" aria-label="Journey steps"></ol>
       </section>
     <div id="selection-details"></div>
   </aside>
 </main>
+<dialog id="zpm-dialog" aria-labelledby="zpm-title">
+  <header><h2 id="zpm-title">ZPM memory</h2><form method="dialog"><button>Close</button></form></header>
+  <div class="zpm-fields">
+    <label>Project <select id="zpm-project"></select></label>
+    <label>Memory <select id="zpm-memory"></select></label>
+    <button id="zpm-schema">Read schema</button>
+    <label>Fact predicate <select id="zpm-predicate" disabled></select></label>
+    <button id="zpm-query" disabled>Run read query</button>
+  </div>
+  <p id="zpm-status" role="status"></p>
+  <div id="zpm-results"></div>
+</dialog>
 </body>
 </html>

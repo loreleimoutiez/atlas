@@ -2,13 +2,76 @@ const ignored = /(^|\/)(?:\.[^/]+|node_modules|vendor|dist|build|target|coverage
 const supported = /(?:^|\/)(?:package\.json|composer\.json|Cargo\.toml|build\.zig\.zon|pyproject\.toml|go\.mod|README(?:\.[\w-]+)?|[^/]+\.md)$/i;
 const maxBytes = 160_000;
 
+const technologyByExtension = {
+  go:'Go', rs:'Rust', zig:'Zig', js:'JavaScript', mjs:'JavaScript', ts:'TypeScript', tsx:'TypeScript',
+  py:'Python', php:'PHP', pl:'Prolog', java:'Java', rb:'Ruby', cs:'C#', sh:'Shell', swift:'Swift'
+};
+const technologyByManifest = {
+  'go.mod':'Go','Cargo.toml':'Rust','build.zig.zon':'Zig','package.json':'JavaScript',
+  'pyproject.toml':'Python','composer.json':'PHP','pom.xml':'Java','Gemfile':'Ruby'
+};
+const configurationFile = /^(?:(?:docker-)?compose(?:\.[\w-]+)?|openapi|asyncapi|mcp)\.(?:ya?ml|json)$|^Dockerfile$/i;
+const knowledgeTechnologies = /\b(TypeScript|JavaScript|Python|Rust|Zig|Prolog|SQLite|PostgreSQL|Redis|Docker|Kubernetes|Mermaid|MCP|gRPC|OpenAPI|HTTP|JSON-RPC|Go)\b/i;
+
+function knowledgeFile(path) {
+  const name = path.split('/').at(-1);
+  return Object.hasOwn(technologyByExtension,name.split('.').at(-1)) || configurationFile.test(name);
+}
+
+function addKnowledge(knowledge, technology, label, source) {
+  if (!Object.hasOwn(knowledge,technology)) knowledge[technology] = [];
+  const concepts = knowledge[technology];
+  const concept = concepts.find(item => item.label.toLowerCase() === label.toLowerCase());
+  if (concept) {
+    if (concept.sources.length < 5 && !concept.sources.some(item => item.path === source.path)) concept.sources.push(source);
+  } else if (concepts.length < 36) concepts.push({label,sources:[source]});
+}
+
+function indexKnowledge(knowledge,path,source) {
+  const name = path.split('/').at(-1);
+  const manifest = Object.hasOwn(technologyByManifest,name) ? technologyByManifest[name] : null;
+  if (manifest) {
+    addKnowledge(knowledge,manifest,'Project manifest',{path,note:'Declares this project’s package or module configuration.'});
+    return;
+  }
+  const lines = source.split(/\r?\n/);
+  if (/\.md$/i.test(name) || /^README$/i.test(name)) {
+    let count = 0;
+    for (const [index,line] of lines.entries()) {
+      const match = line.match(/^#{1,4}\s+(.{3,90}?)\s*$/);
+      if (!match || /^(?:contents|license|contributing|install(?:ation)?|overview|usage)$/i.test(match[1])) continue;
+      const paragraph = lines.slice(index+1,index+9).find(next => /^[\p{L}\p{N}]/u.test(next));
+      if (!paragraph) continue;
+      const mention = [match[1],paragraph].flatMap(value => value.match(knowledgeTechnologies) ?? [])
+        .find(value => value.toLowerCase() !== 'go' || value === 'Go');
+      const tech = mention ?? 'Documentation';
+      addKnowledge(knowledge,tech,match[1],{path:path+':'+(index+1),note:paragraph.slice(0,320)});
+      if (++count === 10) break;
+    }
+    return;
+  }
+  const tech = configurationFile.test(name) ? (name === 'Dockerfile' || name.includes('compose') ? 'Docker' : 'Configuration') : technologyByExtension[name.split('.').at(-1)];
+  if (tech) addKnowledge(knowledge,tech,name,{path,note:'Source or configuration file.'});
+  if (!tech) return;
+  let found = 0;
+  for (const [index,line] of lines.entries()) {
+    const declaration = line.match(/^\s*(?:(?:export|pub|public|async|unsafe|static|abstract)\s+)*(?:(?:fn|func|def|function|class|interface|struct|trait|enum|type|module)\s+)([\w$]+)/);
+    const predicate = tech === 'Prolog' && line.match(/^([a-z][\w]*)\([^)]*\)\s*(?::-|\.)/);
+    const label = declaration?.[1] || predicate?.[1];
+    if (!label) continue;
+    const comment = lines[index-1]?.match(/^\s*(?:\/\/+|#|%)\s*(.+)$/)?.[1];
+    addKnowledge(knowledge,tech,label,{path:path+':'+(index+1),note:comment?.slice(0,240) ?? 'Declared in source code.', code:line.trim().slice(0,260)});
+    if (++found === 7) break;
+  }
+}
+
 function repository(value) {
   const match = value.match(/^https?:\/\/((?:github|gitlab)\.com\/[\w.-]+\/[\w.-]+)/i);
   return match?.[1].replace(/\.git$/i,'').toLowerCase();
 }
 
 export function eligible(path, size) {
-  return size <= maxBytes && !ignored.test(path) && supported.test(path);
+  return size <= maxBytes && !ignored.test(path) && (supported.test(path) || knowledgeFile(path));
 }
 
 const manifestNames = new Set([
@@ -59,13 +122,17 @@ export function discoverProjects(group) {
 }
 
 export async function inspect(name, files) {
-  const project = {name, files: 0, ids: [], dependencies: [], references: [], summaries: [], roots: [], journeys: []};
+  const project = {name, files: 0, ids: [], dependencies: [], references: [], summaries: [], roots: [], journeys: [], knowledge: Object.create(null)};
   const candidates = files.filter(({path, file}) => eligible(path, file.size))
     .sort((a, b) => a.path.split('/').length - b.path.split('/').length || a.path.localeCompare(b.path));
-  for (const {path, file} of candidates.slice(0, 180)) {
+  const inspected = [...candidates.filter(({path}) => supported.test(path)).slice(0,180),
+    ...candidates.filter(({path}) => !supported.test(path)).slice(0,65)];
+  for (const {path, file} of inspected) {
     const source = await file.text().catch(() => null);
     if (source === null) continue;
     project.files += 1;
+    indexKnowledge(project.knowledge,path,source);
+    if (!supported.test(path)) continue;
     const manifest = path.split('/').at(-1);
     const add = id => { if (typeof id === 'string' && id.trim()) project.ids.push(id.trim()); };
     const dep = (id, value) => {
@@ -159,7 +226,7 @@ export async function inspect(name, files) {
           const payload = arrow[sequence ? 3 : 2].trim().slice(0,180);
           if (!payload) continue;
           if (!sequence && current.length && current.at(-1)[1] !== from) flush();
-          if (current.length < 24) current.push([from,target,payload,'',path+':'+(firstLine+lineIndex)]);
+          if (current.length < 24) current.push([from,target,payload,'',path+':'+(firstLine+lineIndex),line.trim()]);
           if (project.references.length < 1000) project.references.push({kind:'flow',from,target,label:payload,path});
         }
         flush();
