@@ -124,6 +124,22 @@ function detailDepth(detail) {
 const detailLayers = [];
 let pinnedDetail = null;
 
+const zoomStep = 1.12;
+
+function mapMetrics(scale) {
+  const progress = Math.max(0,Math.min(1,(scale-1.25)/1.1));
+  return {
+    detailWidth:Math.min(84+20*progress,160/scale),
+    detailHeight:Math.min(20+25*progress,66/scale),
+    detailFont:Math.min(9+progress,16/scale),
+    metaFont:Math.min(8,12/scale),
+    metaLine:Math.min(11,14/scale)*progress,
+    metaOpacity:progress,
+    orb:Math.min(48+8*progress,84/scale),
+    projectFont:Math.min(14,19/scale)
+  };
+}
+
 function applyDetailDensity() {
   const depth = world.dataset.depth;
   const levels = Object.keys(zoomThreshold);
@@ -131,6 +147,7 @@ function applyDetailDensity() {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   const scale = view.scale;
+  const metrics = mapMetrics(scale);
   const center = {x:w/2,y:h/2};
   const overlaps = (a,b) => Math.abs(a.x-b.x) < a.halfW+b.halfW+8 &&
     Math.abs(a.y-b.y) < a.halfH+b.halfH+8;
@@ -146,7 +163,8 @@ function applyDetailDensity() {
   let secondary = 0;
   if (maxLevel >= 0) {
     for (const project of projects) {
-      const area = rect(project.x+width/2,project.y+height/2+12,Math.min(width,Math.max(58,project.name.length*8)),84);
+      const area = rect(project.x+width/2,project.y+height/2+10,
+        Math.min(width,Math.max(metrics.orb,project.name.length*metrics.projectFont*.60)),metrics.orb+27);
       if (onScreen(area)) occupied.push(area);
     }
     for (const layer of detailLayers) {
@@ -155,7 +173,7 @@ function applyDetailDensity() {
         (pinnedDetail?.projectId === layer.project.id && pinnedDetail.key === layer.card.dataset.detailKey);
       if (level > maxLevel && !forced) continue;
       const area = rect(layer.project.x+parseFloat(layer.card.style.left),
-        layer.project.y+parseFloat(layer.card.style.top),depth === 'structure' ? 84 : 108,depth === 'structure' ? 20 : 45);
+        layer.project.y+parseFloat(layer.card.style.top),metrics.detailWidth,metrics.detailHeight);
       if (!onScreen(area) && !forced) continue;
       const distance = Math.hypot((area.x-center.x)/Math.max(w,1),(area.y-center.y)/Math.max(h,1));
       candidates.push({layer,area,level,forced,distance});
@@ -195,8 +213,12 @@ function applyDetailDensity() {
 function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
   const depth = Object.keys(zoomThreshold).findLast(level => view.scale >= zoomThreshold[level]) ?? 'overview';
-  const changed = world.dataset.depth !== depth;
+  const changed = world.dataset.depth !== depth || Number(world.dataset.scale) !== view.scale;
   world.dataset.depth = depth;
+  world.dataset.scale = view.scale;
+  for (const [name,value] of Object.entries(mapMetrics(view.scale))) {
+    world.style.setProperty('--map-'+name,name === 'metaOpacity' ? value : value+'px');
+  }
   if (changed) drawEdges();
   applyDetailDensity();
   $('zoom').value = Math.round(view.scale * 100) + ' %';
@@ -275,14 +297,7 @@ function drawEdges() {
   $('journey-nodes').replaceChildren();
   const neighbors = focus ? neighborhood() : null;
   const routeEdge = route[routeIndex];
-  const detailed = ['concepts','details'].includes(world.dataset.depth);
-  const compact = world.dataset.depth === 'overview';
-  const titles = new Map([...$('nodes').querySelectorAll('.node')].map(node => [node.dataset.id,node.querySelector('.project-title')]));
-  const bound = (project,angle) => {
-    const title = titles.get(project.id);
-    if (!detailed || !title) return compact ? 22 : 28;
-    return Math.min(title.offsetWidth/2/Math.abs(Math.cos(angle)),title.offsetHeight/2/Math.abs(Math.sin(angle)));
-  };
+  const radius = mapMetrics(view.scale).orb/2;
   for (const edge of visibleEdges()) {
     if (neighbors && edge.from !== selected && edge.to !== selected && !route.includes(edge)) continue;
     const from = byId.get(edge.from);
@@ -291,8 +306,8 @@ function drawEdges() {
     const dy = to.y-from.y;
     const angle = Math.atan2(dy,dx);
     const separation = {hint:-.42,declared:.22,flow:-.12}[edge.kind];
-    const startRadius = bound(from,angle+separation);
-    const endRadius = bound(to,angle-separation)+3;
+    const startRadius = radius;
+    const endRadius = radius+3;
     const x1 = from.x+width/2+startRadius*Math.cos(angle+separation);
     const y1 = from.y+height/2+startRadius*Math.sin(angle+separation);
     const x2 = to.x+width/2-endRadius*Math.cos(angle-separation);
@@ -336,7 +351,7 @@ function transferNodes() {
   return step.slice(0,2).map((label,index) => {
     const projectsByName = projects.filter(project => [project.name,...project.ids].some(id => normalizeQuery(id) === normalizeQuery(label)));
     const cluster = projectsByName.length === 1 ? positionById.get(projectsByName[0].id) : null;
-    const projectCard = cluster?.querySelector(['concepts','details'].includes(world.dataset.depth) ? '.project-title' : '.project-orb');
+    const projectCard = cluster?.querySelector('.project-orb');
     const ownerCluster = owner && positionById.get(owner.id);
     const component = ownerCluster && [...ownerCluster.querySelectorAll('.detail-node')].find(card =>
       (guidedJourney.lesson ? card.dataset.label : card.dataset.component) === label);
@@ -1027,13 +1042,14 @@ canvas.addEventListener('wheel',event => {
   if (!projects.length && !guidedJourney) return;
   event.preventDefault();
   const rect = canvas.getBoundingClientRect();
-  zoom(Math.exp(-Math.max(-120,Math.min(120,event.deltaY))*.002),event.clientX-rect.left,event.clientY-rect.top);
+  const pixels = event.deltaY*(event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1);
+  zoom(Math.exp(-Math.max(-120,Math.min(120,pixels))*.00075),event.clientX-rect.left,event.clientY-rect.top);
 },{passive:false});
 canvas.addEventListener('keydown',event => {
   if (event.key === 'Escape') { select(null); canvas.focus(); return; }
   if (event.target !== canvas) return;
-  if (event.key === '+' || event.key === '=') zoom(1.2);
-  else if (event.key === '-') zoom(1/1.2);
+  if (event.key === '+' || event.key === '=') zoom(zoomStep);
+  else if (event.key === '-') zoom(1/zoomStep);
   else if (event.key === 'ArrowLeft') view.x += 40;
   else if (event.key === 'ArrowRight') view.x -= 40;
   else if (event.key === 'ArrowUp') view.y += 40;
@@ -1285,8 +1301,8 @@ $('route-speed').onchange = () => {
 };
 $('route-start').onchange = resetRouteView;
 $('route-end').onchange = resetRouteView;
-$('minus').onclick = () => zoom(1/1.2);
-$('plus').onclick = () => zoom(1.2);
+$('minus').onclick = () => zoom(1/zoomStep);
+$('plus').onclick = () => zoom(zoomStep);
 $('fit').onclick = fit;
 $('sample').onclick = () => runImport(async () => {
   const file = (path,content) => ({path,file:new File([content],path)});
