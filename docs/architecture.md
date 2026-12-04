@@ -1,26 +1,26 @@
-# Architecture et développement
+# Architecture and development
 
-## Organisation du code
+## Code layout
 
-| Élément | Rôle |
+| File | Role |
 | --- | --- |
-| `index.html`, `style.css`, `assets/` | Interface et ressources locales. |
-| `analysis.js` | Détection des racines, lecture des fichiers, rapprochement des projets et calcul des parcours. |
-| `app.js` | Import dans le navigateur, état des espaces, carte, inspection, lecture et export. |
-| `build-standalone.py` | Assemble les sources et les ressources dans `Atlas.html`. |
-| `serve.py` | Sert la version autonome sur l’interface locale et active l’analyse Codex sur demande. |
+| `index.html`, `style.css`, `assets/` | Interface and local assets. |
+| `analysis.js` | Project root detection, file analysis, relationship matching, and path finding. |
+| `app.js` | Browser imports, workspace state, the map, detail views, playback, and export. |
+| `build-standalone.py` | Bundles sources and assets into `Atlas.html`. |
+| `serve.py` | Serves the standalone build on the loopback interface and optionally enables Codex analysis. |
 
-## Analyse et stockage
+## Analysis and storage
 
-Atlas repère les marqueurs Git et les manifestes avant d’attribuer chaque fichier au projet qui le contient. L’analyse ignore les répertoires cachés et les dossiers courants de dépendances ou de compilation. Elle lit jusqu’à 180 fichiers admissibles par projet, chacun limité à 160 Ko.
+Atlas finds Git markers and manifests before assigning each file to its owning project. It skips hidden directories and common dependency or build directories. It examines up to 180 eligible files per project, with a limit of 160 KB per file.
 
-Les relations locales s’appuient sur les noms et chemins de dépendances dans les manifestes pris en charge, les liens de documentation et les échanges nommés dans des blocs Mermaid Markdown. Les manifestes analysés couvrent JavaScript, Composer, Go, Rust, Python et Zig. La détection des racines accepte aussi des marqueurs d’autres écosystèmes. Le code source général et la circulation réelle des données restent hors de cette analyse.
+Local relationships come from dependency names and paths in supported manifests, links in documentation, and labeled exchanges in Markdown Mermaid blocks. Manifest analysis supports JavaScript, Composer, Go, Rust, Python, and Zig. Project root detection also recognizes markers from other ecosystems. General source code analysis and live data flow tracing are outside the current scope.
 
-Les espaces, positions et données d’analyse sont enregistrés dans le stockage local du navigateur. Le mode Codex transmet uniquement les documents choisis et confirmés dans son interface. Le serveur lance le CLI local dans un répertoire temporaire, utilise sa connexion existante, puis contrôle les citations avant de restituer les parcours.
+Atlas saves workspaces, positions, and analysis results in browser storage. Codex mode sends the documents you select and confirm. The server calls the local CLI from a temporary directory, uses its existing sign-in, and validates quotes before returning journey suggestions.
 
-## Modifier et vérifier
+## Build and verify
 
-Modifie les fichiers sources, puis régénère la version autonome.
+Edit the source files, then regenerate the standalone build.
 
 ```bash
 python3 build-standalone.py
@@ -29,6 +29,6 @@ node --check analysis.js
 python3 serve.py --help
 ```
 
-Vérifie ensuite dans le navigateur que `Atlas.html` s’ouvre directement et que l’exemple permet d’inspecter un lien, de voir les niveaux de zoom et de lire le parcours.
+Open `Atlas.html` directly in a browser. Use the sample map to inspect a relationship, check the zoom levels, and play a journey.
 
-Pour un changement côté Codex, vérifie aussi le mode serveur. Un essai complet requiert une connexion au CLI et des documents dont l’envoi est autorisé.
+For changes to Codex analysis, also verify server mode. An end-to-end run requires a signed-in CLI and documents you are authorized to send.

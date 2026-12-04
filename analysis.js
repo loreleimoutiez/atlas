@@ -237,7 +237,7 @@ export function connections(projects) {
         } else if (!matches.length) {
           const slug = identity.split('/').at(-1);
           const candidates = projects.filter(other => other.name.toLowerCase() === slug && other.ids.includes(slug));
-          if (candidates.length === 1) link(project,candidates[0],'hint',path,target+' · nom de paquet concordant');
+          if (candidates.length === 1) link(project,candidates[0],'hint',path,target+' · matching package name');
         }
       }
     }

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Atlas · Explorateur de projets</title>
+<title>Atlas · Project Explorer</title>
 <link rel="icon" type="image/svg+xml" href="assets/atlas-icon.svg?v=4">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
@@ -11,65 +11,65 @@
 <body>
 <header class="top">
   <div class="brand"><img class="mark" src="assets/atlas-icon.svg?v=4" alt="" width="34" height="34"><strong>atlas</strong></div>
-  <div class="actions"><button id="export" disabled>Exporter</button><button id="import" class="primary">＋ Ajouter un dossier</button><input id="files" type="file" webkitdirectory multiple hidden></div>
+  <div class="actions"><button id="export" disabled>Export</button><button id="import" class="primary">＋ Add a folder</button><input id="files" type="file" webkitdirectory multiple hidden></div>
 </header>
 <main>
-  <aside class="rail" aria-label="Projets">
-    <label class="workspace-label" for="workspaces">Espace de travail</label>
+  <aside class="rail" aria-label="Projects">
+    <label class="workspace-label" for="workspaces">Workspace</label>
     <select id="workspaces"></select>
-    <button id="new-workspace" class="quiet">＋ Nouvel espace</button>
-    <h2>Projets <span id="project-count">0</span></h2>
-    <input id="search" type="search" placeholder="Rechercher…" aria-label="Rechercher un projet">
+    <button id="new-workspace" class="quiet">＋ New workspace</button>
+    <h2>Projects <span id="project-count">0</span></h2>
+    <input id="search" type="search" placeholder="Search…" aria-label="Search projects">
     <div id="projects"></div>
-    <button id="sample" class="quiet">Ouvrir un exemple</button>
-    <button id="clear-workspace" class="quiet" hidden>Vider cet espace</button>
-    <div class="local"><span></span> Analyse locale</div>
+    <button id="sample" class="quiet">Open an example</button>
+    <button id="clear-workspace" class="quiet" hidden>Clear this workspace</button>
+    <div class="local"><span></span> Local analysis</div>
   </aside>
-  <section class="workspace" aria-label="Explorateur">
-    <div class="bar"><h1>Carte des projets</h1><label><input id="hypotheses" type="checkbox" checked> Indices documentaires</label></div>
+  <section class="workspace" aria-label="Explorer">
+    <div class="bar"><h1>Project map</h1><label><input id="hypotheses" type="checkbox" checked> Documentation hints</label></div>
     <div class="explore" id="explore" hidden>
-      <button id="layout">Organiser par liens</button>
-      <button id="focus" aria-pressed="false" disabled>Isoler le voisinage</button>
-      <button id="analyze-codex" hidden>Analyser avec Codex</button>
+      <button id="layout">Arrange by connections</button>
+      <button id="focus" aria-pressed="false" disabled>Isolate neighbors</button>
+      <button id="analyze-codex" hidden>Analyze with Codex</button>
       <input id="codex-documents" type="file" accept=".md,.txt,.mmd" multiple hidden>
       <details id="routes">
-        <summary>Parcours</summary>
+        <summary>Journeys</summary>
         <div class="route-panel">
-          <label for="guided-route">Parcours <select id="guided-route"></select></label>
+          <label for="guided-route">Journeys <select id="guided-route"></select></label>
           <div id="route-endpoints">
-            <label>Départ <select id="route-start"></select></label>
-            <label>Arrivée <select id="route-end"></select></label>
+            <label>From <select id="route-start"></select></label>
+            <label>To <select id="route-end"></select></label>
           </div>
-          <div class="route-actions"><button id="route-play" class="primary">Lire le parcours</button><button id="route-prev">Précédente</button><button id="route-step">Étape suivante</button><button id="route-stop">Quitter</button></div>
+          <div class="route-actions"><button id="route-play" class="primary">Play journey</button><button id="route-prev">Previous step</button><button id="route-step">Next step</button><button id="route-stop">Close journey</button></div>
           <output id="route-status" aria-live="polite"></output>
         </div>
       </details>
     </div>
-    <div id="canvas" tabindex="0" aria-label="Carte interactive. Flèches pour naviguer, plus et moins pour zoomer.">
-      <div id="world"><svg id="edges" aria-label="Relations entre projets"><defs></defs><g id="edge-lines"></g><g id="edge-motion"></g></svg><div id="nodes"></div></div>
+    <div id="canvas" tabindex="0" aria-label="Interactive map. Use the arrow keys to pan and plus or minus to zoom.">
+      <div id="world"><svg id="edges" aria-label="Project relationships"><defs></defs><g id="edge-lines"></g><g id="edge-motion"></g></svg><div id="nodes"></div></div>
       <div id="empty" class="empty">
         <div class="orbit" aria-hidden="true"><i class="satellite"></i><i class="satellite"></i><i class="satellite"></i><img class="orbit-mark" src="assets/atlas-icon.svg?v=4" alt="" width="58" height="58"></div>
-        <h2>Trace ton écosystème.</h2>
-        <p>Dépose tes dossiers sur la carte. Atlas explore leurs manifestes et leur documentation pour repérer les liens entre projets.</p>
-        <button id="empty-import" class="primary">Choisir un dossier</button>
+        <h2>Map your ecosystem</h2>
+        <p>Drop folders onto the map. Atlas looks for connections between projects in their manifests and documentation.</p>
+        <button id="empty-import" class="primary">Choose a folder</button>
       </div>
       <section id="journey" class="journey" hidden aria-labelledby="journey-title">
-        <header><div><h2 id="journey-title"></h2><p id="journey-source"></p></div><button id="journey-close">Retour à la carte</button></header>
-        <div class="journey-diagram" aria-label="Échange en cours">
+        <header><div><h2 id="journey-title"></h2><p id="journey-source"></p></div><button id="journey-close">Back to the map</button></header>
+        <div class="journey-diagram" aria-label="Current transfer">
           <div id="journey-from" class="journey-node"></div>
           <div class="journey-transfer"><strong id="journey-data"></strong><div class="journey-wire" aria-hidden="true"><i></i></div></div>
           <div id="journey-to" class="journey-node"></div>
         </div>
-        <div class="route-actions"><button id="journey-prev">Précédente</button><button id="journey-play" class="primary">Lire le parcours</button><button id="journey-next">Étape suivante</button></div>
+        <div class="route-actions"><button id="journey-prev">Previous step</button><button id="journey-play" class="primary">Play journey</button><button id="journey-next">Next step</button></div>
         <p id="journey-detail" aria-live="polite"></p>
-        <ol id="journey-steps" aria-label="Étapes du parcours"></ol>
+        <ol id="journey-steps" aria-label="Journey steps"></ol>
       </section>
-      <div id="drop" hidden>Déposer les dossiers pour les analyser</div>
-      <div class="controls"><button id="minus" aria-label="Dézoomer">−</button><output id="zoom">100 %</output><button id="plus" aria-label="Zoomer">+</button><button id="fit">Recentrer</button></div>
+      <div id="drop" hidden>Drop folders to analyze them</div>
+      <div class="controls"><button id="minus" aria-label="Zoom out">−</button><output id="zoom">100 %</output><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit to map</button></div>
     </div>
-    <footer><span id="zoom-level"></span><output id="status" role="status">Prêt à importer</output><div class="legend"><span class="legend-flow">Flux documenté</span><span>Déclaration</span><span>Indice documentaire</span></div></footer>
+    <footer><span id="zoom-level"></span><output id="status" role="status">Ready to import</output><div class="legend"><span class="legend-flow">Documented flow</span><span>Declared dependency</span><span>Documentation hint</span></div></footer>
   </section>
-  <aside id="inspector" hidden aria-label="Détails du projet"></aside>
+  <aside id="inspector" hidden aria-label="Project details"></aside>
 </main>
 </body>
 </html>

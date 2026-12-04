@@ -6,7 +6,7 @@ const world = $('world');
 const svg = $('edges');
 const key = 'awf-atlas-workspaces-v1';
 function loadWorkspaces() {
-  const initial = {active:'default',spaces:[{id:'default',name:'Ma carte',projects:[]}]};
+  const initial = {active:'default',spaces:[{id:'default',name:'My map',projects:[]}]};
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved?.spaces?.some(space => space.id === saved.active)) return saved;
@@ -35,8 +35,8 @@ let guidedIndex = -1;
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 const width = 196;
 const height = 64;
-const colors = {flow:'Flux documenté',declared:'Déclaration',hint:'Indice documentaire'};
-const relationLabel = edge => edge.kind === 'flow' ? edge.evidence[0].detail : edge.kind === 'declared' ? 'dépend de' : 'référence';
+const colors = {flow:'Documented flow',declared:'Declared dependency',hint:'Documentation hint'};
+const relationLabel = edge => edge.kind === 'flow' ? edge.evidence[0].detail : edge.kind === 'declared' ? 'depends on' : 'references';
 
 function element(tag, label, className) {
   const node = document.createElement(tag);
@@ -54,7 +54,7 @@ function action(label, run, className) {
 function save() {
   currentSpace().projects = projects;
   try { localStorage.setItem(key,JSON.stringify(workspaceState)); }
-  catch { $('status').textContent = 'Stockage saturé. Exporte la carte pour la conserver.'; }
+  catch { $('status').textContent = 'Local storage is full. Export the map to save a copy.'; }
 }
 
 function syncWorkspaceControls() {
@@ -85,14 +85,14 @@ function openWorkspace(id) {
 
 $('workspaces').onchange = event => openWorkspace(event.target.value);
 $('new-workspace').onclick = () => {
-  const name = window.prompt('Nom du nouvel espace', 'Espace '+(workspaceState.spaces.length+1))?.trim();
+  const name = window.prompt('Name the new workspace', 'Workspace '+(workspaceState.spaces.length+1))?.trim();
   if (!name) return;
   const id = crypto.randomUUID();
   workspaceState.spaces.push({id,name,projects:[]});
   openWorkspace(id);
 };
 $('clear-workspace').onclick = () => {
-  if (!window.confirm('Retirer tous les projets et parcours de « '+currentSpace().name+' » ?')) return;
+  if (!window.confirm('Remove all projects and journeys from “'+currentSpace().name+'”?')) return;
   currentSpace().projects = [];
   currentSpace().codexJourneys = [];
   openWorkspace(workspaceState.active);
@@ -105,7 +105,7 @@ function applyView() {
   world.dataset.depth = depth;
   if (changed) drawEdges();
   $('zoom').value = Math.round(view.scale * 100) + ' %';
-  $('zoom-level').textContent = {overview:'Vue d’ensemble',structure:'Structure',details:'Détails et sources'}[depth];
+  $('zoom-level').textContent = {overview:'Overview',structure:'Structure',details:'Details and sources'}[depth];
 }
 
 function fit() {
@@ -190,7 +190,7 @@ function drawEdges() {
     const cy = my+bend*Math.cos(angle);
     const d = `M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}`;
     const active = edge === selectedEdge || edge === routeEdge || (!routeEdge && (edge.from === selected || edge.to === selected));
-    const group = svgNode('g',{class:'edge '+edge.kind+(active?' active':''),role:'button',tabindex:'0','aria-label':from.name+' vers '+to.name+' · '+colors[edge.kind]});
+    const group = svgNode('g',{class:'edge '+edge.kind+(active?' active':''),role:'button',tabindex:'0','aria-label':from.name+' to '+to.name+' · '+colors[edge.kind]});
     const line = svgNode('path',{d,class:'edge-line','marker-end':'url(#arrow-'+(active?'active':edge.kind)+')'});
     const hit = svgNode('path',{d,class:'edge-hit'});
     group.append(line,hit);
@@ -246,22 +246,22 @@ function projectDetails(project) {
   for (const journey of project.journeys ?? []) {
     for (const [from,to,payload,,source] of journey.steps) {
       for (const label of [from,to]) {
-        if (!components.has(label)) components.set(label,{kind:'Composant',label,note:payload,source:source ?? journey.source,relation:'documente'});
+        if (!components.has(label)) components.set(label,{kind:'Component',label,note:payload,source:source ?? journey.source,relation:'documents'});
       }
     }
   }
   details.push(...[...components.values()].slice(0,4));
   for (const summary of project.summaries.slice(0,2)) details.push({
-    kind:'Documentation',label:summary.title,note:summary.path,source:summary.path,relation:'décrit dans'
+    kind:'Documentation',label:summary.title,note:summary.path,source:summary.path,relation:'described in'
   });
   const dependencies = new Map();
   for (const {id,path} of project.dependencies) {
-    if (!dependencies.has(id)) dependencies.set(id,{kind:'Dépendance',label:id,note:'Déclarée dans le manifeste',source:path,relation:'déclare'});
+    if (!dependencies.has(id)) dependencies.set(id,{kind:'Dependency',label:id,note:'Declared in the manifest',source:path,relation:'declares'});
   }
   details.push(...[...dependencies.values()].slice(0,3));
   if (details.length < 3) {
     for (const id of project.ids.slice(0,3-details.length)) details.push({
-      kind:'Identifiant',label:id,note:'Identifiant déclaré ou documenté',relation:'identifié par'
+      kind:'Identifier',label:id,note:'Declared or documented identifier',relation:'identified by'
     });
   }
   return details.slice(0,8);
@@ -311,7 +311,7 @@ function inspector() {
     const edge = selectedEdge;
     const from = projects.find(p => p.id === edge.from);
     const to = projects.find(p => p.id === edge.to);
-    panel.append(action('Fermer',() => select(selected)),element('h2',colors[edge.kind]),action(from.name,() => reveal(from)),element('p',relationLabel(edge)),action(to.name,() => reveal(to)));
+    panel.append(action('Close',() => select(selected)),element('h2',colors[edge.kind]),action(from.name,() => reveal(from)),element('p',relationLabel(edge)),action(to.name,() => reveal(to)));
     const evidence = element('ul');
     for (const item of edge.evidence) evidence.append(element('li',item.path+' · '+item.detail));
     panel.append(evidence);
@@ -320,30 +320,30 @@ function inspector() {
   if (!project) return;
   if (selectedDetail) {
     const detail = selectedDetail;
-    panel.append(action('Retour au projet',() => select(project.id)),element('p',project.name+' / '+detail.kind),element('h2',detail.label),element('p',detail.note));
+    panel.append(action('Back to project',() => select(project.id)),element('p',project.name+' / '+detail.kind),element('h2',detail.label),element('p',detail.note));
     if (detail.source) panel.append(element('h3','Source'),element('code',detail.source));
     return;
   }
-  panel.append(action('Fermer',() => select(null)),element('h2',project.name));
+  panel.append(action('Close',() => select(null)),element('h2',project.name));
   if (project.location && project.location !== project.name) panel.append(element('small',project.location));
-  panel.append(element('p',project.ids.join(' · ') || 'Dossier'));
+  panel.append(element('p',project.ids.join(' · ') || 'Folder'));
   for (const {title,path} of project.summaries) {
     panel.append(element('p',title),element('small',path));
   }
-  if (projectDetails(project).length) panel.append(action('Centrer et explorer',() => reveal(project,true)));
-  panel.append(element('h3','Connexions'));
+  if (projectDetails(project).length) panel.append(action('Center and explore',() => reveal(project,true)));
+  panel.append(element('h3','Connections'));
   const related = visibleEdges().filter(e => e.from === selected || e.to === selected);
-  if (!related.length) panel.append(element('p','Aucun lien visible avec les autres dossiers.'));
+  if (!related.length) panel.append(element('p','No visible links to other folders.'));
   const list = element('ul');
   for (const edge of related) {
     const outgoing = edge.from === selected;
     const target = projects.find(p => p.id === (outgoing ? edge.to : edge.from));
     const item = element('li');
-    item.append(action(target.name,() => reveal(target)),element('small',colors[edge.kind]+' · '+(outgoing ? 'sortante' : 'entrante')));
+    item.append(action(target.name,() => reveal(target)),element('small',colors[edge.kind]+' · '+(outgoing ? 'outgoing' : 'incoming')));
     for (const evidence of edge.evidence) item.append(element('small',evidence.path+' · '+evidence.detail));
     list.append(item);
   }
-  panel.append(list,action('Retirer de la carte',() => {
+  panel.append(list,action('Remove from map',() => {
     projects = projects.filter(p => p.id !== selected);
     selected = null;
     update();
@@ -388,9 +388,9 @@ function render() {
     icon.append(element('span'));
     const orb = element('span',undefined,'project-orb');
     orb.append(icon);
-    card.title = project.name+' · '+project.files+' fichiers analysés';
+    card.title = project.name+' · '+project.files+' files analyzed';
     const title = element('span',undefined,'project-title');
-    title.append(element('small','Projet'),element('strong',project.name),element('small',project.files+' fichiers analysés'));
+    title.append(element('small','Project'),element('strong',project.name),element('small',project.files+' files analyzed'));
     card.append(orb,title);
     clusterDetails(cluster,project);
     cluster.append(card);
@@ -407,13 +407,13 @@ function update() {
   syncRoutes();
   syncWorkspaceControls();
   render();
-  $('status').value = `${projects.length} dossiers · ${visibleEdges().length} liens`;
+  $('status').value = `${projects.length} folders · ${visibleEdges().length} links`;
   save();
 }
 
 async function ingest(groups) {
-  if (!groups.length) { $('status').value = 'Choisis ou dépose un dossier contenant des fichiers.'; return; }
-  $('status').value = 'Analyse des dossiers…';
+  if (!groups.length) { $('status').value = 'Choose or drop a folder containing files.'; return; }
+  $('status').value = 'Analyzing folders…';
   const discoveries = groups.map(group => ({group,children:discoverProjects(group)}));
   const analyzed = await Promise.all(discoveries.flatMap(({children}) => children.map(async child => ({
     ...await inspect(child.name,child.files),
@@ -441,16 +441,16 @@ async function ingest(groups) {
   }
   update();
   fit();
-  if (analyzed.every(p => !p.files)) $('status').value = 'Aucun manifeste ou document pris en charge dans les dossiers ajoutés.';
+  if (analyzed.every(p => !p.files)) $('status').value = 'No supported manifests or documents found in the folders you added.';
 }
 
 async function runImport(read) {
   if (importing) return;
   importing = true;
   syncWorkspaceControls();
-  $('status').value = 'Lecture des dossiers…';
+  $('status').value = 'Reading folders…';
   try { await ingest(await read()); }
-  catch { $('status').value = 'Lecture interrompue. Réessaie avec le sélecteur de dossiers.'; }
+  catch { $('status').value = 'Could not read the folders. Try the folder picker.'; }
   finally { importing = false; syncWorkspaceControls(); }
 }
 
@@ -612,7 +612,7 @@ function syncRoutes() {
     return option;
   });
   if (projects.length > 1 || !options.length) {
-    const custom = element('option','Entre deux projets');
+    const custom = element('option','Between two projects');
     custom.value = '';
     options.push(custom);
   }
@@ -635,7 +635,7 @@ function clearRoute() {
   routeIndex = -1;
   guidedIndex = -1;
   $('journey').hidden = true;
-  playbackLabel('Lire le parcours');
+  playbackLabel('Play journey');
   $('route-status').value = '';
 }
 
@@ -649,20 +649,20 @@ function showJourney(journey,index) {
     $('journey-play').focus({preventScroll:true});
   }
   $('journey-title').textContent = journey.title;
-  $('journey-source').textContent = (journey.inferred ? 'Proposition Codex · ' : 'Parcours documentaire · ')+journey.source;
+  $('journey-source').textContent = (journey.inferred ? 'Codex suggestion · ' : 'Documented journey · ')+journey.source;
   $('journey-from').textContent = from;
   $('journey-to').textContent = to;
   $('journey-data').textContent = data;
   $('journey-detail').replaceChildren();
   if (detail) $('journey-detail').append(element('span',detail));
   if (evidence) $('journey-detail').append(element('small',evidence));
-  $('route-status').value = `Étape ${index+1}/${journey.steps.length} · ${data}`;
+  $('route-status').value = `Step ${index+1}/${journey.steps.length} · ${data}`;
   $('journey-steps').replaceChildren(...journey.steps.map(([sender,receiver,payload],step) => {
     const item = element('li');
     const button = action(undefined,() => {
       clearTimeout(routeTimer);
       routeTimer = undefined;
-      playbackLabel('Reprendre');
+      playbackLabel('Resume');
       showJourney(journey,step);
       $('journey-steps').children[step].querySelector('button').focus();
     });
@@ -684,8 +684,8 @@ function stepRoute(automatic,direction = 1) {
   if (!route.length) {
     route = traceRoute(visibleEdges(),$('route-start').value,$('route-end').value);
     if (!route.length) {
-      $('route-status').value = 'Aucun parcours orienté entre ces projets dans la vue actuelle.';
-      playbackLabel('Lire le parcours');
+      $('route-status').value = 'No directed path between these projects in the current view.';
+      playbackLabel('Play journey');
       return;
     }
   }
@@ -694,7 +694,7 @@ function stepRoute(automatic,direction = 1) {
   selectedDetail = null;
   selectedEdge = edge;
   const name = id => projects.find(project => project.id === id).name;
-  $('route-status').value = `Étape ${routeIndex+1}/${route.length} · ${name(edge.from)} vers ${name(edge.to)} · ${relationLabel(edge)} · ${edge.evidence[0].path}`;
+  $('route-status').value = `Step ${routeIndex+1}/${route.length} · ${name(edge.from)} to ${name(edge.to)} · ${relationLabel(edge)} · ${edge.evidence[0].path}`;
   render();
   scheduleRoute(automatic,routeIndex,route.length);
 }
@@ -705,7 +705,7 @@ function scheduleRoute(automatic,index,count) {
     routeTimer = setTimeout(() => stepRoute(true),3000);
   } else {
     routeTimer = undefined;
-    playbackLabel('Lire le parcours');
+    playbackLabel('Play journey');
   }
 }
 
@@ -713,7 +713,7 @@ $('route-play').onclick = () => {
   if (routeTimer !== undefined) {
     clearTimeout(routeTimer);
     routeTimer = undefined;
-    playbackLabel('Reprendre');
+    playbackLabel('Resume');
   } else stepRoute(true);
 };
 $('route-step').onclick = () => {
@@ -746,9 +746,9 @@ $('fit').onclick = fit;
 $('sample').onclick = () => runImport(async () => {
   const file = (path,content) => ({path,file:new File([content],path)});
   return [
-    {name:'orbite-ui',files:[file('package.json','{"name":"@orbite/ui","dependencies":{"@orbite/core":"workspace:*"}}')]},
-    {name:'orbite-core',files:[file('package.json','{"name":"@orbite/core"}'),file('README.md','# Orbite Core\n[Guide](../orbite-docs/README.md)\n\n```mermaid\nflowchart LR\nui[orbite-ui] -->|Demande de génération| core[orbite-core]\ncore -->|Documentation générée| docs[orbite-docs]\n```')]},
-    {name:'orbite-docs',files:[file('README.md','# Guide Orbite')]}
+    {name:'orbit-ui',files:[file('package.json','{"name":"@orbit/ui","dependencies":{"@orbit/core":"workspace:*"}}')]},
+    {name:'orbit-core',files:[file('package.json','{"name":"@orbit/core"}'),file('README.md','# Orbit Core\n[Guide](../orbit-docs/README.md)\n\n```mermaid\nflowchart LR\nui[orbit-ui] -->|Generation request| core[orbit-core]\ncore -->|Generated documentation| docs[orbit-docs]\n```')]},
+    {name:'orbit-docs',files:[file('README.md','# Orbit guide')]}
   ];
 });
 $('export').onclick = () => {
@@ -773,13 +773,13 @@ $('codex-documents').onchange = async event => {
   event.target.value = '';
   if (!files.length) return;
   if (files.length > 12 || files.reduce((total,file) => total+file.size,0) > 150000) {
-    $('status').value = 'Sélectionne jusqu’à 12 documents, pour 150 Ko au total.';
+    $('status').value = 'Select up to 12 documents, with a combined size of 150 KB or less.';
     return;
   }
-  if (!window.confirm('Envoyer ces documents à Codex pour déduire les échanges ?\n\n'+files.map(file => file.name).join('\n'))) return;
+  if (!window.confirm('Send these documents to Codex to infer data flows?\n\n'+files.map(file => file.name).join('\n'))) return;
   const workspace = currentSpace();
   $('analyze-codex').disabled = true;
-  $('status').value = 'Codex analyse les documents…';
+  $('status').value = 'Codex is analyzing the documents…';
   try {
     const documents = Object.fromEntries(await Promise.all(files.map(async (file,index) => [`${index+1} ${file.name}`,await file.text()])));
     const response = await fetch('/codex-journeys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(documents)});
@@ -793,10 +793,10 @@ $('codex-documents').onchange = async event => {
         $('route-endpoints').hidden = true;
         $('routes').open = true;
       }
-      $('status').value = result.journeys.length ? `${result.journeys.length} parcours proposés par Codex` : 'Codex n’a trouvé aucun parcours suffisamment étayé.';
+      $('status').value = result.journeys.length ? `${result.journeys.length} journeys suggested by Codex` : 'Codex found no journeys with enough supporting evidence.';
     } else save();
   } catch (error) {
-    $('status').value = error.message || 'Impossible d’analyser les documents.';
+    $('status').value = error.message || 'Could not analyze the documents.';
   } finally { $('analyze-codex').disabled = false; }
 };
 

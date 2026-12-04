@@ -1,7 +1,7 @@
-# Contribuer à Atlas
+# Contributing to Atlas
 
-Décris le problème ou le comportement souhaité dans une issue ou dans la description de ta pull request. Pour un problème de détection, indique le navigateur, la structure minimale du dossier et les marqueurs utilisés, avec un exemple expurgé si possible.
+Describe the issue or expected behavior in an issue or pull request. For detection problems, include the browser, a minimal folder structure, and the project markers involved. Use a sanitized example where possible.
 
-Modifie les sources dans le dépôt et régénère `Atlas.html` avec `python3 build-standalone.py`. Le [guide de développement](docs/architecture.md) décrit les vérifications à faire avant de proposer le changement.
+Edit the source files and regenerate `Atlas.html` with `python3 build-standalone.py`. The [development guide](docs/architecture.md) lists the checks to run before submitting a change.
 
-Pour les modifications qui touchent à l’analyse, précise les fichiers qui servent de preuve et distingue les déclarations, les indices documentaires et les flux décrits.
+For changes to the analysis, identify the files that support the result and distinguish declared dependencies, documentation hints, and documented flows.
