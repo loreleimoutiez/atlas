@@ -497,7 +497,11 @@ function loadWorkspaces() {
   const initial = {active:'default',spaces:[{id:'default',name:'My map',projects:[]}]};
   try {
     const saved = JSON.parse(localStorage.getItem(key));
-    if (saved?.spaces?.some(space => space.id === saved.active)) return saved;
+    if (saved?.spaces?.some(space => space.id === saved.active)) {
+      const defaultSpace = saved.spaces.find(space => space.id === 'default');
+      if (defaultSpace?.name === 'Ma carte') defaultSpace.name = initial.spaces[0].name;
+      return saved;
+    }
     const legacy = JSON.parse(localStorage.getItem('awf-atlas-v1'));
     if (Array.isArray(legacy)) initial.spaces[0].projects = legacy;
   } catch { /* Start with an empty map. */ }
