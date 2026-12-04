@@ -207,6 +207,10 @@ footer{padding:10px 16px;display:flex;justify-content:space-between;gap:8px;flex
 .journey-virtual{pointer-events:auto;cursor:grab}
 .positions-locked .journey-virtual{cursor:default}
 [data-depth=concepts] .detail-links text[data-reveal=details]{display:none}
+#world:not(.export-all) .density-hidden:not(.journey-target){display:none}
+#world:not(.export-all) .detail-links text[data-reveal=concepts]{display:none}
+#detail-density{color:var(--muted)}
+.detail-node.detail-selected,.detail-node.journey-target{z-index:3}
 </style>
 <script type="module">
 const ignored = /(^|\/)(?:\.[^/]+|node_modules|vendor|dist|build|target|coverage|__pycache__)(\/|$)/;
@@ -715,12 +719,84 @@ function detailDepth(detail) {
   return 'details';
 }
 
+const detailLayers = [];
+let pinnedDetail = null;
+
+function applyDetailDensity() {
+  const depth = world.dataset.depth;
+  const levels = Object.keys(zoomThreshold);
+  const maxLevel = levels.indexOf(depth);
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const scale = view.scale;
+  const center = {x:w/2,y:h/2};
+  const overlaps = (a,b) => Math.abs(a.x-b.x) < a.halfW+b.halfW+8 &&
+    Math.abs(a.y-b.y) < a.halfH+b.halfH+8;
+  const onScreen = box => box.x+box.halfW >= 0 && box.x-box.halfW <= w &&
+    box.y+box.halfH >= 0 && box.y-box.halfH <= h;
+  const rect = (x,y,width,height) => ({x:view.x+x*scale,y:view.y+y*scale,halfW:width*scale/2,halfH:height*scale/2});
+  const visible = new Set();
+  const candidates = [];
+  const occupied = [];
+  const counts = new Map();
+  const branches = new Set();
+  const limit = Math.max(5,Math.min(18,Math.floor(w*h/31000)));
+  let secondary = 0;
+  if (maxLevel >= 0) {
+    for (const project of projects) {
+      const area = rect(project.x+width/2,project.y+height/2+12,Math.min(width,Math.max(58,project.name.length*8)),84);
+      if (onScreen(area)) occupied.push(area);
+    }
+    for (const layer of detailLayers) {
+      const level = levels.indexOf(layer.depth);
+      const forced = layer.card.classList.contains('journey-target') || pointer?.card === layer.card ||
+        (pinnedDetail?.projectId === layer.project.id && pinnedDetail.key === layer.card.dataset.detailKey);
+      if (level > maxLevel && !forced) continue;
+      const area = rect(layer.project.x+parseFloat(layer.card.style.left),
+        layer.project.y+parseFloat(layer.card.style.top),depth === 'structure' ? 84 : 108,depth === 'structure' ? 20 : 45);
+      if (!onScreen(area) && !forced) continue;
+      const distance = Math.hypot((area.x-center.x)/Math.max(w,1),(area.y-center.y)/Math.max(h,1));
+      candidates.push({layer,area,level,forced,distance});
+    }
+    candidates.sort((a,b) => Number(b.forced)-Number(a.forced) || a.level-b.level || a.distance-b.distance);
+    for (const {layer,area,level,forced} of candidates) {
+      const branch = JSON.stringify([layer.project.id,layer.line.dataset.parent || layer.depth]);
+      const count = counts.get(branch) ?? 0;
+      const expandsBranch = level === 1 && !branches.has(branch);
+      if (!forced && (occupied.some(box => overlaps(box,area)) ||
+        (expandsBranch && branches.size >= (depth === 'details' ? 4 : 3)) ||
+        (level > 0 && (secondary >= limit || count >= (depth === 'details' ? 8 : 5))))) continue;
+      occupied.push(area);
+      visible.add(layer);
+      if (level === 1) branches.add(branch);
+      if (level > 0) {
+        counts.set(branch,count+1);
+        secondary++;
+      }
+    }
+  }
+  const visibleKeys = new Set([...visible].map(layer => JSON.stringify([layer.project.id,layer.card.dataset.detailKey])));
+  for (const layer of detailLayers) {
+    const hidden = !visible.has(layer) && !layer.card.classList.contains('journey-target');
+    const parent = layer.line.dataset.parent;
+    const edgeHidden = hidden || Boolean(parent && !visibleKeys.has(JSON.stringify([layer.project.id,parent])));
+    layer.card.classList.toggle('density-hidden',hidden);
+    layer.line.classList.toggle('density-hidden',edgeHidden);
+    layer.label.classList.toggle('density-hidden',edgeHidden);
+  }
+  const status = $('detail-density');
+  const omitted = candidates.length-visible.size;
+  status.hidden = !omitted;
+  status.textContent = omitted ? `${visible.size} of ${candidates.length} details in view · Pan or search to explore` : '';
+}
+
 function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
   const depth = Object.keys(zoomThreshold).findLast(level => view.scale >= zoomThreshold[level]) ?? 'overview';
   const changed = world.dataset.depth !== depth;
   world.dataset.depth = depth;
   if (changed) drawEdges();
+  applyDetailDensity();
   $('zoom').value = Math.round(view.scale * 100) + ' %';
   $('zoom-level').textContent = zoomLabels[depth];
   world.classList.toggle('positions-locked',Boolean(currentSpace().locked));
@@ -743,6 +819,7 @@ function fit() {
 
 function zoom(multiplier,x = canvas.clientWidth / 2,y = canvas.clientHeight / 2) {
   const scale = Math.max(.12,Math.min(3,view.scale*multiplier));
+  pinnedDetail = null;
   const ratio = scale/view.scale;
   view = {x:x-(x-view.x)*ratio,y:y-(y-view.y)*ratio,scale};
   applyView();
@@ -927,6 +1004,7 @@ function openDetail(project,detail,center = false) {
   selected = project.id;
   selectedEdge = null;
   selectedDetail = detail;
+  if (center) pinnedDetail = {projectId:project.id,key:detailKey(detail)};
   render();
   if (!center) { save(); return; }
   const cluster = [...$('nodes').children].find(item => item.querySelector('.node').dataset.id === project.id);
@@ -973,6 +1051,7 @@ function renderSearch(query) {
 
 function select(id) {
   selected = id;
+  pinnedDetail = null;
   selectedDetail = null;
   selectedEdge = null;
   if (!id) focus = false;
@@ -1149,6 +1228,7 @@ function clusterDetails(cluster,project) {
     card.append(element('small',detail.kind,'detail-kind'),element('strong',detail.label),element('small',detail.note,'detail-note'));
     card.title = detail.kind+' · '+detail.label;
     cluster.append(card);
+    detailLayers.push({project,card,line,label,depth:detailDepth(detail)});
   });
 }
 
@@ -1259,6 +1339,7 @@ function render() {
   $('projects').replaceChildren();
   $('projects').hidden = Boolean(query);
   $('nodes').replaceChildren();
+  detailLayers.length = 0;
   $('project-count').textContent = projects.length;
   $('empty').hidden = Boolean(projects.length || guidedJourney);
   $('export').disabled = !projects.length && !journeys.length;
@@ -1306,8 +1387,9 @@ function render() {
     cluster.append(card);
     $('nodes').append(cluster);
   }
-  drawEdges();
   inspector();
+  drawEdges();
+  applyDetailDensity();
 }
 
 function update() {
@@ -1514,7 +1596,9 @@ canvas.addEventListener('pointermove',event => {
       position(pointer.cluster,pointer.project);
     }
     drawEdges();
+    applyDetailDensity();
   } else {
+    pinnedDetail = null;
     view.x = pointer.startX+dx;
     view.y = pointer.startY+dy;
     applyView();
@@ -1575,6 +1659,7 @@ $('fullscreen').onclick = async () => {
     $('status').value = 'Full screen is unavailable in this browser.';
   }
 };
+new ResizeObserver(applyDetailDensity).observe(canvas);
 document.addEventListener('fullscreenchange',() => {
   $('fullscreen').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
 });
@@ -1820,6 +1905,7 @@ function exportMap(full) {
   const focused = focus;
   if (full) {
     focus = false;
+    world.classList.add('export-all');
     world.dataset.depth = 'details';
     drawEdges();
   }
@@ -1903,8 +1989,10 @@ function exportMap(full) {
     downloadFile(full ? 'atlas-map.svg' : 'atlas-view.svg','image/svg+xml',new XMLSerializer().serializeToString(drawing));
   } finally {
     focus = focused;
+    world.classList.remove('export-all');
     world.dataset.depth = depth;
     drawEdges();
+    applyDetailDensity();
   }
 }
 
@@ -2109,7 +2197,7 @@ restoreWorkspace();
       <div id="drop" hidden>Drop folders to analyze them</div>
       <div class="controls"><button id="minus" aria-label="Zoom out">−</button><output id="zoom">100 %</output><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit to map</button><button id="fullscreen">Full screen</button></div>
     </div>
-    <footer><span id="zoom-level"></span><output id="status" role="status">Ready to import</output><div class="legend"><span class="legend-flow">Documented flow</span><span>Declared dependency</span><span>Documentation hint</span></div></footer>
+    <footer><span id="zoom-level"></span><span id="detail-density" hidden></span><output id="status" role="status">Ready to import</output><div class="legend"><span class="legend-flow">Documented flow</span><span>Declared dependency</span><span>Documentation hint</span></div></footer>
   </section>
   <aside id="inspector" hidden aria-label="Details and sources">
       <section id="journey" class="journey" hidden aria-labelledby="journey-title">

@@ -199,3 +199,7 @@ footer{padding:10px 16px;display:flex;justify-content:space-between;gap:8px;flex
 .journey-virtual{pointer-events:auto;cursor:grab}
 .positions-locked .journey-virtual{cursor:default}
 [data-depth=concepts] .detail-links text[data-reveal=details]{display:none}
+#world:not(.export-all) .density-hidden:not(.journey-target){display:none}
+#world:not(.export-all) .detail-links text[data-reveal=concepts]{display:none}
+#detail-density{color:var(--muted)}
+.detail-node.detail-selected,.detail-node.journey-target{z-index:3}
