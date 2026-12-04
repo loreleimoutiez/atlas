@@ -12,7 +12,7 @@ Atlas uses Git repositories and manifests as markers. It generally keeps nested 
 - Use the wheel, pinch gesture, or zoom buttons to zoom. **Full screen** expands the explorer on supported browsers.
 - **Arrange by connections** groups linked projects. **Isolate neighbors** highlights direct links to the selected project.
 - Search by project, component, dependency, description, or source file. Select a result or press Enter to center on the first match.
-- Open a project’s **Technologies**, then select a technology to reveal its concepts. Concept cards show source references and excerpts when available. Atlas uses file types and declarations, supported configuration, and documentation headings to populate this hierarchy.
+- Open a project’s **Technologies**, then select a technology to inspect its concepts. All indexed cards share one layout. Selecting a card highlights it and opens its details while the surrounding cards stay in place. Concept cards show source references and excerpts when available. Atlas uses file types and declarations, supported configuration, and documentation headings to populate this hierarchy.
 - Zoom in to reveal satellite cards. Select a project, satellite, or link to open its details. **Center and explore** opens the detailed view for a project.
 
 | Relationship | Meaning |
