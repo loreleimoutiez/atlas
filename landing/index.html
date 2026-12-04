@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Atlas turns local project folders into an interactive, source-backed map of your software ecosystem.">
+  <title>Atlas — Explore your software ecosystem</title>
+  <link rel="icon" type="image/svg+xml" href="assets/atlas-icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header frame">
+    <a class="wordmark" href="./" aria-label="Atlas home"><img src="assets/atlas-icon.svg" alt="" width="34" height="34">atlas</a>
+    <nav aria-label="Main navigation">
+      <a href="#how-it-works">How it works</a>
+      <a href="https://github.com/loreleimoutiez/atlas">GitHub</a>
+    </nav>
+  </header>
+  <main class="frame">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <p class="eyebrow"><span></span> Local preview</p>
+        <h1 id="title">Map your software ecosystem.</h1>
+      </div>
+      <div class="intro">
+        <p>Drop in a folder of projects. Explore what connects them, zoom into components, and follow documented exchanges back to their sources.</p>
+        <div class="actions">
+          <a class="button primary" href="Atlas.html">Try Atlas</a>
+          <a class="button secondary" href="Atlas.html" download>Download Atlas.html</a>
+        </div>
+      </div>
+    </section>
+    <figure class="product">
+      <img src="atlas-preview.webp" alt="Atlas showing the three sample Orbit projects, colored project groups, arrows, and an open documentation card" width="1440" height="850" fetchpriority="high">
+      <figcaption>The built-in Orbit example, zoomed in to show components and their sources.</figcaption>
+    </figure>
+    <section id="how-it-works" class="guide" aria-labelledby="guide-title">
+      <h2 id="guide-title">From folders to relationships</h2>
+      <div class="steps">
+        <article><h3>Drop in your projects</h3><p>Atlas uses Git markers and manifests to identify project roots, then groups internal packages with their parent projects.</p></article>
+        <article><h3>Read the map</h3><p>Move projects around, isolate nearby connections, and open a card or link to see the file behind it.</p></article>
+        <article><h3>Follow an exchange</h3><p>Play journeys extracted from supported Mermaid diagrams. Dependencies and documentation references stay visible as separate link types.</p></article>
+      </div>
+    </section>
+    <section class="local" aria-labelledby="local-title">
+      <h2 id="local-title">Your folders stay local.</h2>
+      <div><p>The preview analyzes files in your browser. Download the standalone file to run Atlas without a server. Optional Codex analysis runs through a separate local server and asks before sending the documents you select.</p>
+      <a href="https://github.com/loreleimoutiez/atlas/blob/main/docs/usage.md">Read the user guide</a></div>
+    </section>
+  </main>
+  <footer class="frame site-footer"><span>Atlas</span><a href="https://github.com/loreleimoutiez/atlas/issues">Report an issue</a></footer>
+</body>
+</html>

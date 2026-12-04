@@ -39,5 +39,6 @@ Open [Atlas on port 18766](http://127.0.0.1:18766/), choose **Analyze with Codex
 - [User guide](docs/usage.md) — Import an ecosystem, follow a journey, and manage your maps.
 - [Architecture and development](docs/architecture.md) — Local analysis, storage, limitations, and the standalone build.
 - [Contributing](CONTRIBUTING.md) — Contribution and verification guidelines.
+- [Publishing the preview](docs/publishing.md) — Build the landing page and deploy it to GitHub Pages.
 
 Atlas is an independent app. Its graph takes inspiration from Calmement, and its interface uses the AWF palette. See the [Geist font license](assets/Geist-LICENSE.txt).
